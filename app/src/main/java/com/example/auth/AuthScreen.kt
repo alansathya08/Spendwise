@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,7 +69,8 @@ fun AuthScreen(
     val isDark = isSystemInDarkTheme()
 
     LaunchedEffect(Unit) {
-        delay(500L)
+        withFrameNanos { }
+        delay(1200L)
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
@@ -168,7 +170,7 @@ fun AuthScreen(
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 6.dp,
+                shadowElevation = 3.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .border(1.dp, semantic.cardBorder, RoundedCornerShape(22.dp))

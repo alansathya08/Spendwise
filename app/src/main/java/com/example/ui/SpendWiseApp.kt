@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -543,53 +542,65 @@ private fun SpendWiseCenterFabBottomBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .border(width = 1.dp, color = semantic.cardBorder, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceAround
+                .padding(top = 14.dp)
+                .background(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                )
+                .border(
+                    width = 1.dp,
+                    color = semantic.cardBorder,
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                )
         ) {
-            BottomNavTabItem(
-                tab = TopLevelTab.HOME,
-                selected = currentRoute == TopLevelTab.HOME.route,
-                onClick = { onNavigate(TopLevelTab.HOME.route) },
-                modifier = Modifier.weight(1f)
-            )
-            BottomNavTabItem(
-                tab = TopLevelTab.REPORTS,
-                selected = currentRoute == TopLevelTab.REPORTS.route,
-                onClick = { onNavigate(TopLevelTab.REPORTS.route) },
-                modifier = Modifier.weight(1f)
-            )
-            // Center spacer reserved for raised + FAB
-            Spacer(modifier = Modifier.weight(1f))
-            BottomNavTabItem(
-                tab = TopLevelTab.GOALS,
-                selected = currentRoute == TopLevelTab.GOALS.route,
-                onClick = { onNavigate(TopLevelTab.GOALS.route) },
-                modifier = Modifier.weight(1f)
-            )
-            BottomNavTabItem(
-                tab = TopLevelTab.PROFILE,
-                selected = currentRoute == TopLevelTab.PROFILE.route,
-                onClick = { onNavigate(TopLevelTab.PROFILE.route) },
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                BottomNavTabItem(
+                    tab = TopLevelTab.HOME,
+                    selected = currentRoute == TopLevelTab.HOME.route,
+                    onClick = { onNavigate(TopLevelTab.HOME.route) },
+                    modifier = Modifier.weight(1f)
+                )
+                BottomNavTabItem(
+                    tab = TopLevelTab.REPORTS,
+                    selected = currentRoute == TopLevelTab.REPORTS.route,
+                    onClick = { onNavigate(TopLevelTab.REPORTS.route) },
+                    modifier = Modifier.weight(1f)
+                )
+                // Center spacer reserved for raised + FAB
+                Spacer(modifier = Modifier.weight(1f))
+                BottomNavTabItem(
+                    tab = TopLevelTab.GOALS,
+                    selected = currentRoute == TopLevelTab.GOALS.route,
+                    onClick = { onNavigate(TopLevelTab.GOALS.route) },
+                    modifier = Modifier.weight(1f)
+                )
+                BottomNavTabItem(
+                    tab = TopLevelTab.PROFILE,
+                    selected = currentRoute == TopLevelTab.PROFILE.route,
+                    onClick = { onNavigate(TopLevelTab.PROFILE.route) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
-        // Raised circular gradient + button centered in bar
+        // Raised circular gradient + button centered inside parent bounds for reliable touch handling
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = (-14).dp)
                 .size(58.dp)
-                .shadow(elevation = 10.dp, shape = CircleShape)
+                .shadow(elevation = 4.dp, shape = CircleShape)
                 .clip(CircleShape)
                 .background(
                     Brush.linearGradient(colors = listOf(IndigoHeroStart, IndigoHeroEnd))
