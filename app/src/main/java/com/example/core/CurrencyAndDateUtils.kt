@@ -1,0 +1,194 @@
+package com.example.core
+
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+
+enum class CurrencyOption(val code: String, val symbol: String, val label: String) {
+    INR("INR", "₹", "Indian Rupee (₹)"),
+    USD("USD", "$", "US Dollar ($)"),
+    EUR("EUR", "€", "Euro (€)"),
+    GBP("GBP", "£", "British Pound (£)"),
+    JPY("JPY", "¥", "Japanese Yen (¥)");
+
+    companion object {
+        fun fromCode(code: String): CurrencyOption =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: INR
+    }
+}
+
+fun formatCurrency(amount: Double, currencyCode: String = "INR", showDecimals: Boolean = true): String {
+    val option = CurrencyOption.fromCode(currencyCode)
+    val sign = if (amount < 0) "-" else ""
+    val absAmount = abs(amount)
+
+    if (option == CurrencyOption.INR) {
+        val formatted = formatIndianNumber(absAmount, showDecimals)
+        return "$sign${option.symbol}$formatted"
+    }
+
+    val locale = when (option) {
+        CurrencyOption.USD -> Locale.US
+        CurrencyOption.EUR -> Locale.GERMANY
+        CurrencyOption.GBP -> Locale.UK
+        CurrencyOption.JPY -> Locale.JAPAN
+        CurrencyOption.INR -> Locale("en", "IN")
+    }
+    val formatter = NumberFormat.getNumberInstance(locale).apply {
+        val decimals = if (option == CurrencyOption.JPY || !showDecimals) 0 else 2
+        minimumFractionDigits = decimals
+        maximumFractionDigits = decimals
+    }
+    return "$sign${option.symbol}${formatter.format(absAmount)}"
+}
+
+fun formatCompactCurrency(amount: Double, currencyCode: String = "INR"): String {
+    val symbol = CurrencyOption.fromCode(currencyCode).symbol
+    val sign = if (amount < 0) "-" else ""
+    val absAmount = abs(amount)
+    return when {
+        currencyCode == "INR" && absAmount >= 10_000_000 ->
+            "$sign$symbol${String.format(Locale.US, "%.1fCr", absAmount / 10_000_000.0)}"
+        currencyCode == "INR" && absAmount >= 100_000 ->
+            "$sign$symbol${String.format(Locale.US, "%.1fL", absAmount / 100_000.0)}"
+        absAmount >= 1_000_000 ->
+            "$sign$symbol${String.format(Locale.US, "%.1fM", absAmount / 1_000_000.0)}"
+        absAmount >= 1_000 ->
+            "$sign$symbol${String.format(Locale.US, "%.1fK", absAmount / 1_000.0)}"
+        else -> formatCurrency(amount, currencyCode, showDecimals = false)
+    }
+}
+
+private fun formatIndianNumber(value: Double, showDecimals: Boolean): String {
+    val rounded = if (showDecimals) {
+        String.format(Locale.US, "%.2f", value)
+    } else {
+        String.format(Locale.US, "%.0f", value)
+    }
+    val parts = rounded.split(".")
+    val integerPart = parts[0]
+    val decimalPart = if (parts.size > 1 && showDecimals) ".${parts[1]}" else ""
+
+    if (integerPart.length <= 3) return integerPart + decimalPart
+
+    val lastThree = integerPart.takeLast(3)
+    val remaining = integerPart.dropLast(3)
+    val grouped = StringBuilder()
+    var i = remaining.length
+    while (i > 0) {
+        val start = maxOf(0, i - 2)
+        if (grouped.isNotEmpty()) grouped.insert(0, ",")
+        grouped.insert(0, remaining.substring(start, i))
+        i -= 2
+    }
+    return "$grouped,$lastThree$decimalPart"
+}
+
+// Indian Date Format DD/MM/YYYY
+fun formatIndianDate(millis: Long): String {
+    val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.ENGLISH)
+    return sdf.format(Date(millis))
+}
+
+fun formatShortDate(millis: Long): String {
+    val sdf = SimpleDateFormat("dd MMM", Locale.ENGLISH)
+    return sdf.format(Date(millis))
+}
+
+fun formatMonthYear(millis: Long): String {
+    val sdf = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH)
+    return sdf.format(Date(millis))
+}
+
+fun monthKeyFromMillis(millis: Long): String {
+    val sdf = SimpleDateFormat("yyyy-MM", Locale.ENGLISH)
+    return sdf.format(Date(millis))
+}
+
+fun startOfDayMillis(millis: Long = System.currentTimeMillis()): Long {
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = millis
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return cal.timeInMillis
+}
+
+fun endOfDayMillis(millis: Long = System.currentTimeMillis()): Long {
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = millis
+        set(Calendar.HOUR_OF_DAY, 23)
+        set(Calendar.MINUTE, 59)
+        set(Calendar.SECOND, 59)
+        set(Calendar.MILLISECOND, 999)
+    }
+    return cal.timeInMillis
+}
+
+fun startOfWeekMillis(millis: Long = System.currentTimeMillis()): Long {
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = millis
+        firstDayOfWeek = Calendar.MONDAY
+        set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return cal.timeInMillis
+}
+
+fun startOfMonthMillis(millis: Long = System.currentTimeMillis()): Long {
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = millis
+        set(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return cal.timeInMillis
+}
+
+fun startOfPreviousMonthMillis(millis: Long = System.currentTimeMillis()): Long {
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = startOfMonthMillis(millis)
+        add(Calendar.MONTH, -1)
+    }
+    return cal.timeInMillis
+}
+
+fun endOfPreviousMonthMillis(millis: Long = System.currentTimeMillis()): Long {
+    return startOfMonthMillis(millis) - 1L
+}
+
+fun startOfYearMillis(millis: Long = System.currentTimeMillis()): Long {
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = millis
+        set(Calendar.DAY_OF_YEAR, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return cal.timeInMillis
+}
+
+fun advanceRecurringMillis(currentMillis: Long, frequency: String): Long {
+    val cal = Calendar.getInstance().apply { timeInMillis = currentMillis }
+    when (frequency) {
+        "DAILY" -> cal.add(Calendar.DAY_OF_YEAR, 1)
+        "WEEKLY" -> cal.add(Calendar.WEEK_OF_YEAR, 1)
+        "MONTHLY" -> cal.add(Calendar.MONTH, 1)
+        "YEARLY" -> cal.add(Calendar.YEAR, 1)
+        else -> cal.add(Calendar.MONTH, 1)
+    }
+    return cal.timeInMillis
+}

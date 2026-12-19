@@ -1,0 +1,6 @@
+{
+  "name": "SpendWise",
+  "description": "Smart personal expense tracker with budgets, savings goals, analytics, and an AI financial assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

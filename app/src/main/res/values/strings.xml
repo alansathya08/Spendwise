@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">SpendWise</string>
+    <string name="sign_in_with_google">Continue with Google</string>
+    <string name="tagline">Smart personal finance, budgets &amp; AI insights</string>
+    <string name="nav_dashboard">Home</string>
+    <string name="nav_transactions">Ledger</string>
+    <string name="nav_analytics">Reports</string>
+    <string name="nav_goals">Goals</string>
+    <string name="nav_assistant">AI Coach</string>
+    <string name="add_transaction">Add Entry</string>
+    <string name="export_csv">Export CSV</string>
+    <string name="export_pdf">Export PDF</string>
+    <string name="export_backup">Backup JSON</string>
+</resources>
