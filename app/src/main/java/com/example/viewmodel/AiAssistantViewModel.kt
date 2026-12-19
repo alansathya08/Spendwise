@@ -435,6 +435,8 @@ class AiAssistantViewModel : ViewModel() {
         }
 
         return """
+            |Timezone: IST (Asia/Kolkata, UTC+05:30)
+            |Today (IST): ${formatIndianDate(System.currentTimeMillis())}
             |Currency: $c
             |Total Net Balance: ${formatCurrency(dashboard.totalBalance, c)}
             |Current Month Income: ${formatCurrency(dashboard.currentMonthIncome, c)}

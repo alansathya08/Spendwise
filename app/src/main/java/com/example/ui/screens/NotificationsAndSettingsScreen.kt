@@ -301,7 +301,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "Date format: DD/MM/YYYY • Google Sign-In",
+                                text = "DD/MM/YYYY • IST (+05:30) • Google Sign-In",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = semantic.income
                             )

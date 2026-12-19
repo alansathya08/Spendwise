@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.endOfDayMillis
 import com.example.core.formatCurrency
 import com.example.core.friendlyFirestoreMessage
+import com.example.core.indianCalendar
 import com.example.core.monthKeyFromMillis
 import com.example.core.startOfDayMillis
 import com.example.core.startOfMonthMillis
@@ -334,8 +335,8 @@ class SpendWiseViewModel(
         val (startMillis, daysCount) = when (period) {
             AnalyticsPeriod.DAILY -> startOfDayMillis(now) to 1
             AnalyticsPeriod.WEEKLY -> startOfWeekMillis(now) to 7
-            AnalyticsPeriod.MONTHLY -> startOfMonthMillis(now) to Calendar.getInstance().get(Calendar.DAY_OF_MONTH).coerceAtLeast(1)
-            AnalyticsPeriod.YEARLY -> startOfYearMillis(now) to Calendar.getInstance().get(Calendar.DAY_OF_YEAR).coerceAtLeast(1)
+            AnalyticsPeriod.MONTHLY -> startOfMonthMillis(now) to indianCalendar(now).get(Calendar.DAY_OF_MONTH).coerceAtLeast(1)
+            AnalyticsPeriod.YEARLY -> startOfYearMillis(now) to indianCalendar(now).get(Calendar.DAY_OF_YEAR).coerceAtLeast(1)
         }
 
         val periodTx = transactions.filter { it.dateMillis in startMillis..endOfDayMillis(now) }
@@ -834,8 +835,7 @@ class SpendWiseViewModel(
     }
 
     private fun buildWeeklySeries(transactions: List<TransactionRecord>, now: Long): List<DailyAmountPoint> {
-        val cal = Calendar.getInstance().apply {
-            timeInMillis = startOfDayMillis(now)
+        val cal = indianCalendar(startOfDayMillis(now)).apply {
             add(Calendar.DAY_OF_YEAR, -6)
         }
         val dayLabels = arrayOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
@@ -859,8 +859,7 @@ class SpendWiseViewModel(
         monthsBack: Int = 6
     ): List<DailyAmountPoint> {
         val monthNames = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-        val cal = Calendar.getInstance().apply {
-            timeInMillis = startOfMonthMillis(now)
+        val cal = indianCalendar(startOfMonthMillis(now)).apply {
             add(Calendar.MONTH, -(monthsBack - 1))
         }
         val points = mutableListOf<DailyAmountPoint>()

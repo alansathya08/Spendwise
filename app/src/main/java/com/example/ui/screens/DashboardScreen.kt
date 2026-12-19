@@ -72,6 +72,8 @@ import com.example.core.CategoryPresets
 import com.example.core.formatCompactCurrency
 import com.example.core.formatCurrency
 import com.example.core.formatIndianDate
+import com.example.core.istMillisToUtcDatePickerMillis
+import com.example.core.utcDatePickerMillisToIstStartOfDay
 import com.example.model.DateFilterPreset
 import com.example.model.SavingsGoal
 import com.example.model.TransactionRecord
@@ -539,16 +541,16 @@ fun DashboardScreen(
 
     if (showRangePicker) {
         val rangeState = rememberDateRangePickerState(
-            initialSelectedStartDateMillis = customDateRange?.first,
-            initialSelectedEndDateMillis = customDateRange?.second
+            initialSelectedStartDateMillis = customDateRange?.first?.let(::istMillisToUtcDatePickerMillis),
+            initialSelectedEndDateMillis = customDateRange?.second?.let(::istMillisToUtcDatePickerMillis)
         )
         DatePickerDialog(
             onDismissRequest = { showRangePicker = false },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val s = rangeState.selectedStartDateMillis
-                        val e = rangeState.selectedEndDateMillis ?: s
+                        val s = rangeState.selectedStartDateMillis?.let(::utcDatePickerMillisToIstStartOfDay)
+                        val e = rangeState.selectedEndDateMillis?.let(::utcDatePickerMillisToIstStartOfDay) ?: s
                         if (s != null && e != null) {
                             onSelectFilter(DateFilterPreset.CUSTOM, s to e)
                         }

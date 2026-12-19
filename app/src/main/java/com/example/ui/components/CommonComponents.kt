@@ -76,6 +76,8 @@ import androidx.compose.ui.window.Dialog
 import com.example.core.CategoryPresets
 import com.example.core.formatCurrency
 import com.example.core.formatIndianDate
+import com.example.core.istMillisToUtcDatePickerMillis
+import com.example.core.utcDatePickerMillisToIstStartOfDay
 import com.example.data.ExportHelper
 import com.example.model.CategoryItem
 import com.example.model.TransactionRecord
@@ -543,13 +545,17 @@ fun AddEditTransactionSheet(
     }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = istMillisToUtcDatePickerMillis(dateMillis)
+        )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        datePickerState.selectedDateMillis?.let { dateMillis = it }
+                        datePickerState.selectedDateMillis?.let {
+                            dateMillis = utcDatePickerMillisToIstStartOfDay(it)
+                        }
                         showDatePicker = false
                     }
                 ) { Text("OK") }

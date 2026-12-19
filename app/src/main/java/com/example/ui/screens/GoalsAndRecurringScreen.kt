@@ -76,6 +76,8 @@ import com.example.core.CategoryPresets
 import com.example.core.endOfDayMillis
 import com.example.core.formatCurrency
 import com.example.core.formatIndianDate
+import com.example.core.istMillisToUtcDatePickerMillis
+import com.example.core.utcDatePickerMillisToIstStartOfDay
 import com.example.model.CategoryItem
 import com.example.model.RecurringFrequency
 import com.example.model.RecurringTransaction
@@ -385,11 +387,18 @@ fun GoalsScreen(
         )
 
         if (showDatePicker) {
-            val state = rememberDatePickerState(initialSelectedDateMillis = targetDate)
+            val state = rememberDatePickerState(
+                initialSelectedDateMillis = istMillisToUtcDatePickerMillis(targetDate)
+            )
             DatePickerDialog(
                 onDismissRequest = { showDatePicker = false },
                 confirmButton = {
-                    TextButton(onClick = { state.selectedDateMillis?.let { targetDate = it }; showDatePicker = false }) {
+                    TextButton(onClick = {
+                        state.selectedDateMillis?.let {
+                            targetDate = utcDatePickerMillisToIstStartOfDay(it)
+                        }
+                        showDatePicker = false
+                    }) {
                         Text("OK")
                     }
                 },

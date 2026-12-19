@@ -7,7 +7,48 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
+
+val INDIAN_TIME_ZONE: TimeZone = TimeZone.getTimeZone("Asia/Kolkata")
+private val UTC_TIME_ZONE: TimeZone = TimeZone.getTimeZone("UTC")
+
+fun indianCalendar(millis: Long = System.currentTimeMillis()): Calendar =
+    Calendar.getInstance(INDIAN_TIME_ZONE).apply {
+        timeInMillis = millis
+    }
+
+/**
+ * Converts an instant in IST into midnight UTC of the same calendar date for Material 3 DatePicker.
+ */
+fun istMillisToUtcDatePickerMillis(millis: Long): Long {
+    val istCal = indianCalendar(millis)
+    return Calendar.getInstance(UTC_TIME_ZONE).apply {
+        clear()
+        set(
+            istCal.get(Calendar.YEAR),
+            istCal.get(Calendar.MONTH),
+            istCal.get(Calendar.DAY_OF_MONTH),
+            0, 0, 0
+        )
+    }.timeInMillis
+}
+
+/**
+ * Converts a Material 3 DatePicker UTC midnight value into midnight IST of the same calendar date.
+ */
+fun utcDatePickerMillisToIstStartOfDay(utcMillis: Long): Long {
+    val utcCal = Calendar.getInstance(UTC_TIME_ZONE).apply { timeInMillis = utcMillis }
+    return Calendar.getInstance(INDIAN_TIME_ZONE).apply {
+        clear()
+        set(
+            utcCal.get(Calendar.YEAR),
+            utcCal.get(Calendar.MONTH),
+            utcCal.get(Calendar.DAY_OF_MONTH),
+            0, 0, 0
+        )
+    }.timeInMillis
+}
 
 enum class CurrencyOption(val code: String, val symbol: String, val label: String) {
     INR("INR", "₹", "Indian Rupee (₹)"),
@@ -89,30 +130,37 @@ private fun formatIndianNumber(value: Double, showDecimals: Boolean): String {
     return "$grouped,$lastThree$decimalPart"
 }
 
-// Indian Date Format DD/MM/YYYY
+// Indian Date Format DD/MM/YYYY in IST (+05:30)
 fun formatIndianDate(millis: Long): String {
-    val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.ENGLISH)
+    val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.ENGLISH).apply {
+        timeZone = INDIAN_TIME_ZONE
+    }
     return sdf.format(Date(millis))
 }
 
 fun formatShortDate(millis: Long): String {
-    val sdf = SimpleDateFormat("dd MMM", Locale.ENGLISH)
+    val sdf = SimpleDateFormat("dd MMM", Locale.ENGLISH).apply {
+        timeZone = INDIAN_TIME_ZONE
+    }
     return sdf.format(Date(millis))
 }
 
 fun formatMonthYear(millis: Long): String {
-    val sdf = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH)
+    val sdf = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH).apply {
+        timeZone = INDIAN_TIME_ZONE
+    }
     return sdf.format(Date(millis))
 }
 
 fun monthKeyFromMillis(millis: Long): String {
-    val sdf = SimpleDateFormat("yyyy-MM", Locale.ENGLISH)
+    val sdf = SimpleDateFormat("yyyy-MM", Locale.ENGLISH).apply {
+        timeZone = INDIAN_TIME_ZONE
+    }
     return sdf.format(Date(millis))
 }
 
 fun startOfDayMillis(millis: Long = System.currentTimeMillis()): Long {
-    val cal = Calendar.getInstance().apply {
-        timeInMillis = millis
+    val cal = indianCalendar(millis).apply {
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0)
@@ -122,8 +170,7 @@ fun startOfDayMillis(millis: Long = System.currentTimeMillis()): Long {
 }
 
 fun endOfDayMillis(millis: Long = System.currentTimeMillis()): Long {
-    val cal = Calendar.getInstance().apply {
-        timeInMillis = millis
+    val cal = indianCalendar(millis).apply {
         set(Calendar.HOUR_OF_DAY, 23)
         set(Calendar.MINUTE, 59)
         set(Calendar.SECOND, 59)
@@ -133,8 +180,7 @@ fun endOfDayMillis(millis: Long = System.currentTimeMillis()): Long {
 }
 
 fun startOfWeekMillis(millis: Long = System.currentTimeMillis()): Long {
-    val cal = Calendar.getInstance().apply {
-        timeInMillis = millis
+    val cal = indianCalendar(millis).apply {
         firstDayOfWeek = Calendar.MONDAY
         set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
         set(Calendar.HOUR_OF_DAY, 0)
@@ -146,8 +192,7 @@ fun startOfWeekMillis(millis: Long = System.currentTimeMillis()): Long {
 }
 
 fun startOfMonthMillis(millis: Long = System.currentTimeMillis()): Long {
-    val cal = Calendar.getInstance().apply {
-        timeInMillis = millis
+    val cal = indianCalendar(millis).apply {
         set(Calendar.DAY_OF_MONTH, 1)
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
@@ -158,8 +203,7 @@ fun startOfMonthMillis(millis: Long = System.currentTimeMillis()): Long {
 }
 
 fun startOfPreviousMonthMillis(millis: Long = System.currentTimeMillis()): Long {
-    val cal = Calendar.getInstance().apply {
-        timeInMillis = startOfMonthMillis(millis)
+    val cal = indianCalendar(startOfMonthMillis(millis)).apply {
         add(Calendar.MONTH, -1)
     }
     return cal.timeInMillis
@@ -170,8 +214,7 @@ fun endOfPreviousMonthMillis(millis: Long = System.currentTimeMillis()): Long {
 }
 
 fun startOfYearMillis(millis: Long = System.currentTimeMillis()): Long {
-    val cal = Calendar.getInstance().apply {
-        timeInMillis = millis
+    val cal = indianCalendar(millis).apply {
         set(Calendar.DAY_OF_YEAR, 1)
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
@@ -182,7 +225,7 @@ fun startOfYearMillis(millis: Long = System.currentTimeMillis()): Long {
 }
 
 fun advanceRecurringMillis(currentMillis: Long, frequency: String): Long {
-    val cal = Calendar.getInstance().apply { timeInMillis = currentMillis }
+    val cal = indianCalendar(currentMillis)
     when (frequency) {
         "DAILY" -> cal.add(Calendar.DAY_OF_YEAR, 1)
         "WEEKLY" -> cal.add(Calendar.WEEK_OF_YEAR, 1)

@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import com.example.core.endOfDayMillis
 import com.example.core.formatCurrency
 import com.example.core.formatIndianDate
+import com.example.core.formatMonthYear
+import com.example.core.indianCalendar
 import com.example.core.startOfDayMillis
 import com.example.model.CategoryItem
 import com.example.model.TransactionRecord
@@ -62,9 +64,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.TransactionRowCard
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalSpendWiseColors
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Locale
 
 @Composable
 fun TransactionsScreen(
@@ -310,7 +310,7 @@ private fun TransactionCalendarCard(
     onSelectDay: (Long) -> Unit
 ) {
     val semantic = LocalSpendWiseColors.current
-    val initialCal = remember { Calendar.getInstance() }
+    val initialCal = remember { indianCalendar() }
     var monthOffset by remember { mutableIntStateOf(0) }
 
     val displayCal = remember(monthOffset) {
@@ -325,7 +325,7 @@ private fun TransactionCalendarCard(
     }
 
     val monthTitle = remember(displayCal) {
-        SimpleDateFormat("MMMM yyyy", Locale.ENGLISH).format(displayCal.time)
+        formatMonthYear(displayCal.timeInMillis)
     }
     val daysInMonth = displayCal.getActualMaximum(Calendar.DAY_OF_MONTH)
     val firstDayOfWeek = displayCal.get(Calendar.DAY_OF_WEEK) - 1 // 0=Sun
@@ -334,7 +334,7 @@ private fun TransactionCalendarCard(
         val map = mutableMapOf<Int, Pair<Boolean, Boolean>>() // dayOfMonth -> (hasIncome, hasExpense)
         val targetMonth = displayCal.get(Calendar.MONTH)
         val targetYear = displayCal.get(Calendar.YEAR)
-        val cal = Calendar.getInstance()
+        val cal = indianCalendar()
         transactions.forEach { tx ->
             cal.timeInMillis = tx.dateMillis
             if (cal.get(Calendar.MONTH) == targetMonth && cal.get(Calendar.YEAR) == targetYear) {
