@@ -1,38 +1,51 @@
 package com.example.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,9 +56,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -80,6 +98,9 @@ import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.RecurringScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TransactionsScreen
+import com.example.ui.theme.IndigoHeroEnd
+import com.example.ui.theme.IndigoHeroStart
+import com.example.ui.theme.LocalSpendWiseColors
 import com.example.viewmodel.AiAssistantViewModel
 import com.example.viewmodel.SpendWiseViewModel
 import com.example.viewmodel.UiEvent
@@ -94,18 +115,18 @@ private enum class TopLevelTab(
     val unselectedIcon: ImageVector
 ) {
     HOME("dashboard", "Home", Icons.Rounded.Home, Icons.Outlined.Home),
-    LEDGER("transactions", "Ledger", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong),
-    REPORTS("analytics", "Reports", Icons.Rounded.BarChart, Icons.Outlined.BarChart),
+    REPORTS("analytics", "Analytics", Icons.Rounded.BarChart, Icons.Outlined.BarChart),
     GOALS("goals", "Goals", Icons.Rounded.Savings, Icons.Outlined.Savings),
-    ASSISTANT("assistant", "AI Coach", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome)
+    PROFILE("settings", "Profile", Icons.Rounded.Person, Icons.Outlined.Person)
 }
 
 private object SecondaryRoute {
+    const val LEDGER = "transactions"
+    const val ASSISTANT = "assistant"
     const val BUDGETS = "budgets"
     const val CATEGORIES = "categories"
     const val RECURRING = "recurring"
     const val NOTIFICATIONS = "notifications"
-    const val SETTINGS = "settings"
 }
 
 @Composable
@@ -198,37 +219,15 @@ fun SpendWiseAuthenticatedShell(
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (!useRail && isTopLevel) {
-                    NavigationBar(
-                        windowInsets = WindowInsets.navigationBars,
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        TopLevelTab.entries.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTopLevel(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
-                                },
-                                label = { Text(tab.label, maxLines = 1) },
-                                modifier = Modifier.testTag("nav_${tab.route}")
-                            )
+                    SpendWiseCenterFabBottomBar(
+                        currentRoute = currentRoute,
+                        onNavigate = ::navigateTopLevel,
+                        onAddClick = {
+                            if (dashboard != null) {
+                                editingTransaction = null
+                                showTransactionSheet = true
+                            }
                         }
-                    }
-                }
-            },
-            floatingActionButton = {
-                if (isTopLevel && currentRoute != TopLevelTab.ASSISTANT.route && dashboard != null) {
-                    ExtendedFloatingActionButton(
-                        onClick = { editingTransaction = null; showTransactionSheet = true },
-                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                        text = { Text("Add Entry") },
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                        contentColor = MaterialTheme.colorScheme.onSecondary,
-                        modifier = Modifier.testTag("add_transaction_fab")
                     )
                 }
             }
@@ -257,6 +256,18 @@ fun SpendWiseAuthenticatedShell(
                                 label = { Text(tab.label) }
                             )
                         }
+                        NavigationRailItem(
+                            selected = currentRoute == SecondaryRoute.LEDGER,
+                            onClick = { navController.navigate(SecondaryRoute.LEDGER) },
+                            icon = { Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = "Ledger") },
+                            label = { Text("Ledger") }
+                        )
+                        NavigationRailItem(
+                            selected = currentRoute == SecondaryRoute.ASSISTANT,
+                            onClick = { navController.navigate(SecondaryRoute.ASSISTANT) },
+                            icon = { Icon(Icons.Outlined.AutoAwesome, contentDescription = "AI Coach") },
+                            label = { Text("AI") }
+                        )
                     }
                 }
 
@@ -284,11 +295,11 @@ fun SpendWiseAuthenticatedShell(
                                         customDateRange = customDateRange,
                                         onSelectFilter = { preset, range -> spendWiseViewModel.setDateFilter(preset, range) },
                                         onOpenNotifications = { navController.navigate(SecondaryRoute.NOTIFICATIONS) },
-                                        onOpenSettings = { navController.navigate(SecondaryRoute.SETTINGS) },
+                                        onOpenAiCoach = { navController.navigate(SecondaryRoute.ASSISTANT) },
                                         onOpenBudgets = { navController.navigate(SecondaryRoute.BUDGETS) },
                                         onOpenCategories = { navController.navigate(SecondaryRoute.CATEGORIES) },
                                         onOpenRecurring = { navController.navigate(SecondaryRoute.RECURRING) },
-                                        onOpenAllTransactions = { navigateTopLevel(TopLevelTab.LEDGER.route) },
+                                        onOpenAllTransactions = { navController.navigate(SecondaryRoute.LEDGER) },
                                         onOpenGoals = { navigateTopLevel(TopLevelTab.GOALS.route) },
                                         onAddTransaction = { editingTransaction = null; showTransactionSheet = true },
                                         onEditTransaction = { tx -> editingTransaction = tx; showTransactionSheet = true },
@@ -298,7 +309,7 @@ fun SpendWiseAuthenticatedShell(
                             }
                         }
 
-                        composable(TopLevelTab.LEDGER.route) {
+                        composable(SecondaryRoute.LEDGER) {
                             when (val state = dashboardState) {
                                 UiState.Loading -> LoadingCenter()
                                 is UiState.Error -> Box(Modifier.padding(16.dp)) { ErrorStateCard(state.message) }
@@ -355,7 +366,7 @@ fun SpendWiseAuthenticatedShell(
                             }
                         }
 
-                        composable(TopLevelTab.ASSISTANT.route) {
+                        composable(SecondaryRoute.ASSISTANT) {
                             AiAssistantScreen(
                                 dashboard = dashboard,
                                 messages = aiMessages,
@@ -445,7 +456,7 @@ fun SpendWiseAuthenticatedShell(
                             }
                         }
 
-                        composable(SecondaryRoute.SETTINGS) {
+                        composable(TopLevelTab.PROFILE.route) {
                             val d = dashboard
                             SettingsScreen(
                                 profile = d?.profile,
@@ -458,13 +469,18 @@ fun SpendWiseAuthenticatedShell(
                                 onSelectTheme = onSelectTheme,
                                 onSelectCurrency = { spendWiseViewModel.updateCurrency(it) },
                                 onUpdatePaymentMethods = { spendWiseViewModel.updatePaymentMethods(it) },
+                                onOpenBudgets = { navController.navigate(SecondaryRoute.BUDGETS) },
+                                onOpenCategories = { navController.navigate(SecondaryRoute.CATEGORIES) },
+                                onOpenRecurring = { navController.navigate(SecondaryRoute.RECURRING) },
+                                onOpenNotifications = { navController.navigate(SecondaryRoute.NOTIFICATIONS) },
+                                onOpenAiCoach = { navController.navigate(SecondaryRoute.ASSISTANT) },
                                 onSignOut = {
                                     signOut(credentialManager = credentialManager, scope = scope)
                                 },
                                 onNotify = { msg, _ ->
                                     scope.launch { snackbarHostState.showSnackbar(msg) }
                                 },
-                                onBack = { navController.popBackStack() }
+                                onBack = { navigateTopLevel(TopLevelTab.HOME.route) }
                             )
                         }
                     }
@@ -513,6 +529,115 @@ fun SpendWiseAuthenticatedShell(
             receiptPath = previewingReceipt!!.receiptLocalPath!!,
             title = previewingReceipt!!.title,
             onDismiss = { previewingReceipt = null }
+        )
+    }
+}
+
+@Composable
+private fun SpendWiseCenterFabBottomBar(
+    currentRoute: String,
+    onNavigate: (String) -> Unit,
+    onAddClick: () -> Unit
+) {
+    val semantic = LocalSpendWiseColors.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .border(width = 1.dp, color = semantic.cardBorder, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            .windowInsetsPadding(WindowInsets.navigationBars)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(68.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceAround
+        ) {
+            BottomNavTabItem(
+                tab = TopLevelTab.HOME,
+                selected = currentRoute == TopLevelTab.HOME.route,
+                onClick = { onNavigate(TopLevelTab.HOME.route) },
+                modifier = Modifier.weight(1f)
+            )
+            BottomNavTabItem(
+                tab = TopLevelTab.REPORTS,
+                selected = currentRoute == TopLevelTab.REPORTS.route,
+                onClick = { onNavigate(TopLevelTab.REPORTS.route) },
+                modifier = Modifier.weight(1f)
+            )
+            // Center spacer reserved for raised + FAB
+            Spacer(modifier = Modifier.weight(1f))
+            BottomNavTabItem(
+                tab = TopLevelTab.GOALS,
+                selected = currentRoute == TopLevelTab.GOALS.route,
+                onClick = { onNavigate(TopLevelTab.GOALS.route) },
+                modifier = Modifier.weight(1f)
+            )
+            BottomNavTabItem(
+                tab = TopLevelTab.PROFILE,
+                selected = currentRoute == TopLevelTab.PROFILE.route,
+                onClick = { onNavigate(TopLevelTab.PROFILE.route) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // Raised circular gradient + button centered in bar
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = (-14).dp)
+                .size(58.dp)
+                .shadow(elevation = 10.dp, shape = CircleShape)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(colors = listOf(IndigoHeroStart, IndigoHeroEnd))
+                )
+                .clickable(onClick = onAddClick)
+                .testTag("add_transaction_fab"),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = "Add expense or income",
+                tint = Color.White,
+                modifier = Modifier.size(28.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BottomNavTabItem(
+    tab: TopLevelTab,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = modifier
+            .height(56.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag("nav_${tab.route}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+            contentDescription = tab.label,
+            tint = color,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = tab.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = color,
+            maxLines = 1
         )
     }
 }

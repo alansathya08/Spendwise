@@ -29,90 +29,90 @@ data class SpendWiseSemanticColors(
 )
 
 private val LightSemanticColors = SpendWiseSemanticColors(
-    income = Emerald600,
-    incomeContainer = Emerald100,
+    income = Mint600,
+    incomeContainer = Mint100,
     expense = Coral600,
     expenseContainer = Coral100,
     warning = Amber600,
     warningContainer = Amber100,
-    aiAccent = Indigo600,
-    aiAccentContainer = Indigo100,
-    cardBorder = Slate200,
-    heroStart = Navy900,
-    heroEnd = Navy700
+    aiAccent = IndigoPrimary,
+    aiAccentContainer = IndigoSoft,
+    cardBorder = LavenderBorder,
+    heroStart = IndigoHeroStart,
+    heroEnd = IndigoHeroEnd
 )
 
 private val DarkSemanticColors = SpendWiseSemanticColors(
-    income = Emerald400,
-    incomeContainer = Emerald900,
+    income = Mint400,
+    incomeContainer = Mint900,
     expense = Coral400,
     expenseContainer = Coral900,
     warning = Amber400,
     warningContainer = Amber900,
-    aiAccent = Indigo400,
-    aiAccentContainer = Indigo900,
-    cardBorder = DarkOutline,
-    heroStart = Navy900,
-    heroEnd = Color(0xFF103454)
+    aiAccent = IndigoLight,
+    aiAccentContainer = IndigoSoftDark,
+    cardBorder = MidnightBorder,
+    heroStart = IndigoHeroMid,
+    heroEnd = Color(0xFF1F1766)
 )
 
 val LocalSpendWiseColors = staticCompositionLocalOf { LightSemanticColors }
 
 private val LightColorScheme = lightColorScheme(
-    primary = Navy850,
+    primary = IndigoPrimary,
     onPrimary = Color.White,
-    primaryContainer = Slate100,
-    onPrimaryContainer = Navy900,
-    secondary = Emerald600,
+    primaryContainer = IndigoSoft,
+    onPrimaryContainer = IndigoHeroEnd,
+    secondary = IndigoPrimary,
     onSecondary = Color.White,
-    secondaryContainer = Emerald100,
-    onSecondaryContainer = Emerald900,
-    tertiary = Coral600,
+    secondaryContainer = IndigoSoft,
+    onSecondaryContainer = IndigoHeroEnd,
+    tertiary = Mint600,
     onTertiary = Color.White,
-    tertiaryContainer = Coral100,
-    onTertiaryContainer = Coral900,
-    background = Slate50,
-    onBackground = Slate900,
+    tertiaryContainer = Mint100,
+    onTertiaryContainer = Mint900,
+    background = LavenderBg,
+    onBackground = Ink900,
     surface = Color.White,
-    onSurface = Slate900,
-    surfaceVariant = Slate100,
-    onSurfaceVariant = Slate600,
-    outline = Slate200,
-    outlineVariant = Slate300,
+    onSurface = Ink900,
+    surfaceVariant = LavenderSurfaceVariant,
+    onSurfaceVariant = Ink500,
+    outline = LavenderBorder,
+    outlineVariant = Color(0xFFD9D5F2),
     error = Coral600,
     onError = Color.White
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Emerald400,
-    onPrimary = Navy950,
-    primaryContainer = Navy800,
-    onPrimaryContainer = Emerald100,
-    secondary = Emerald500,
-    onSecondary = Navy950,
-    secondaryContainer = Emerald900,
-    onSecondaryContainer = Emerald100,
-    tertiary = Coral400,
-    onTertiary = Navy950,
-    tertiaryContainer = Coral900,
-    onTertiaryContainer = Coral100,
-    background = Navy950,
-    onBackground = Color(0xFFF1F5F9),
-    surface = DarkSurface,
-    onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = Slate400,
-    outline = DarkOutline,
-    outlineVariant = Slate700,
+    primary = IndigoLight,
+    onPrimary = MidnightBg,
+    primaryContainer = IndigoSoftDark,
+    onPrimaryContainer = Color(0xFFE4E1FF),
+    secondary = IndigoLight,
+    onSecondary = MidnightBg,
+    secondaryContainer = IndigoSoftDark,
+    onSecondaryContainer = Color(0xFFE4E1FF),
+    tertiary = Mint400,
+    onTertiary = MidnightBg,
+    tertiaryContainer = Mint900,
+    onTertiaryContainer = Mint100,
+    background = MidnightBg,
+    onBackground = Color(0xFFF3F2FC),
+    surface = MidnightSurface,
+    onSurface = Color(0xFFF3F2FC),
+    surfaceVariant = MidnightSurfaceVariant,
+    onSurfaceVariant = Ink400,
+    outline = MidnightBorder,
+    outlineVariant = Color(0xFF3A3666),
     error = Coral400,
-    onError = Navy950
+    onError = MidnightBg
 )
 
 val SpendWiseShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp)
 )
 
 @Composable

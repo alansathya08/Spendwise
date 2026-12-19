@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,11 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +51,7 @@ import com.example.data.ExportHelper
 import com.example.model.AnalyticsPeriod
 import com.example.ui.components.CategoryDonutChart
 import com.example.ui.components.IncomeExpenseBarChart
+import com.example.ui.components.WeeklySpendingBarChart
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalSpendWiseColors
 import com.example.viewmodel.AnalyticsSummary
@@ -68,9 +70,10 @@ fun AnalyticsScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Bold Header + Period Icon Badge
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -79,9 +82,9 @@ fun AnalyticsScreen(
             ) {
                 Column {
                     Text(
-                        text = "Reports & Analytics",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
+                        text = "Analytics",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "${selectedPeriod.label} performance overview",
@@ -89,10 +92,24 @@ fun AnalyticsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CalendarMonth,
+                        contentDescription = "Selected period",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
 
-        // Period Selector
+        // Filled Pill Period Selector matching mockup
         item {
             Row(
                 modifier = Modifier
@@ -101,69 +118,61 @@ fun AnalyticsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 AnalyticsPeriod.entries.forEach { period ->
-                    FilterChip(
-                        selected = selectedPeriod == period,
-                        onClick = { onSelectPeriod(period) },
-                        label = { Text(period.label) }
+                    val selected = selectedPeriod == period
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) Color.Transparent else semantic.cardBorder,
+                                shape = CircleShape
+                            )
+                            .clip(CircleShape)
+                            .clickable { onSelectPeriod(period) }
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = period.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Prominent Centered Donut Chart Card
+        item {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, semantic.cardBorder, MaterialTheme.shapes.large)
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    CategoryDonutChart(
+                        breakdown = analytics.categoryBreakdown,
+                        currencyCode = currencyCode,
+                        centerSummaryLayout = true
                     )
                 }
             }
         }
 
-        // Export Actions (CSV & PDF)
+        // Spending Trend Card (Violet Gradient Bars)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        val uri = ExportHelper.exportTransactionsCsv(
-                            context,
-                            analytics.periodTransactions,
-                            currencyCode
-                        )
-                        if (uri != null) {
-                            ExportHelper.launchShareIntent(context, uri, "text/csv", "SpendWise ${selectedPeriod.label} CSV Report")
-                        } else {
-                            onNotify("Unable to generate CSV report.", true)
-                        }
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("export_csv_button")
-                ) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Export CSV")
-                }
-
-                Button(
-                    onClick = {
-                        val uri = ExportHelper.exportReportPdf(
-                            context = context,
-                            periodLabel = selectedPeriod.label,
-                            transactions = analytics.periodTransactions,
-                            totalIncome = analytics.totalIncome,
-                            totalExpense = analytics.totalExpense,
-                            currencyCode = currencyCode,
-                            categoryBreakdown = analytics.categoryBreakdown.map { it.categoryName to it.amount }
-                        )
-                        if (uri != null) {
-                            ExportHelper.launchShareIntent(context, uri, "application/pdf", "SpendWise ${selectedPeriod.label} PDF Report")
-                        } else {
-                            onNotify("Unable to generate PDF report.", true)
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("export_pdf_button")
-                ) {
-                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Export PDF")
-                }
+            DashboardSectionCard(title = "Spending Trend") {
+                WeeklySpendingBarChart(
+                    points = analytics.comparisonSeries,
+                    currencyCode = currencyCode
+                )
             }
         }
 
@@ -287,18 +296,13 @@ fun AnalyticsScreen(
             }
         }
 
-        // Category Spending Analysis
-        item {
-            DashboardSectionCard(title = "Category Spending Analysis") {
-                CategoryDonutChart(
-                    breakdown = analytics.categoryBreakdown,
-                    currencyCode = currencyCode
-                )
-                if (analytics.categoryBreakdown.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Category Breakdown Bars
+        if (analytics.categoryBreakdown.isNotEmpty()) {
+            item {
+                DashboardSectionCard(title = "Category Breakdown") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         analytics.categoryBreakdown.forEach { cat ->
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
@@ -318,7 +322,7 @@ fun AnalyticsScreen(
                                     progress = { (cat.percentage / 100f).coerceIn(0f, 1f) },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(7.dp)
+                                        .height(8.dp)
                                         .clip(CircleShape),
                                     color = Color(cat.colorHex),
                                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -327,6 +331,67 @@ fun AnalyticsScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Export Actions (CSV & PDF)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val uri = ExportHelper.exportTransactionsCsv(
+                            context,
+                            analytics.periodTransactions,
+                            currencyCode
+                        )
+                        if (uri != null) {
+                            ExportHelper.launchShareIntent(context, uri, "text/csv", "SpendWise ${selectedPeriod.label} CSV Report")
+                        } else {
+                            onNotify("Unable to generate CSV report.", true)
+                        }
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("export_csv_button")
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Export CSV")
+                }
+
+                Button(
+                    onClick = {
+                        val uri = ExportHelper.exportReportPdf(
+                            context = context,
+                            periodLabel = selectedPeriod.label,
+                            transactions = analytics.periodTransactions,
+                            totalIncome = analytics.totalIncome,
+                            totalExpense = analytics.totalExpense,
+                            currencyCode = currencyCode,
+                            categoryBreakdown = analytics.categoryBreakdown.map { it.categoryName to it.amount }
+                        )
+                        if (uri != null) {
+                            ExportHelper.launchShareIntent(context, uri, "application/pdf", "SpendWise ${selectedPeriod.label} PDF Report")
+                        } else {
+                            onNotify("Unable to generate PDF report.", true)
+                        }
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("export_pdf_button")
+                ) {
+                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Export PDF")
                 }
             }
         }

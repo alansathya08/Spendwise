@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,7 +39,6 @@ import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,12 +66,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.CategoryPresets
 import com.example.core.endOfDayMillis
@@ -87,6 +90,9 @@ import com.example.model.SavingsGoal
 import com.example.model.TransactionType
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.theme.ChartPalette
+import com.example.ui.theme.IndigoHeroEnd
+import com.example.ui.theme.IndigoHeroStart
+import com.example.ui.theme.IndigoLight
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalSpendWiseColors
 import java.util.concurrent.TimeUnit
@@ -106,14 +112,17 @@ fun GoalsScreen(
     var showGoalDialog by remember { mutableStateOf(false) }
     var contributingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
 
-    val totalSaved = goals.sumOf { it.savedAmount }
-    val totalTarget = goals.sumOf { it.targetAmount }
+    val featuredGoal = remember(goals) { goals.firstOrNull { !it.completed } ?: goals.firstOrNull() }
+    val remainingGoals = remember(goals, featuredGoal) {
+        if (featuredGoal != null) goals.filter { it.id != featuredGoal.id } else emptyList()
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Header with circular + badge
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -123,8 +132,8 @@ fun GoalsScreen(
                 Column {
                     Text(
                         text = "Savings Goals",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "${goals.count { it.completed }} of ${goals.size} completed",
@@ -132,50 +141,191 @@ fun GoalsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Button(
-                    onClick = { editingGoal = null; showGoalDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                    modifier = Modifier.testTag("new_goal_button")
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .clickable { editingGoal = null; showGoalDialog = true }
+                        .testTag("new_goal_button"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("New Goal")
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "New savings goal",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
         }
 
-        if (goals.isNotEmpty()) {
+        // Featured Gradient Hero Goal Card matching mockup
+        if (featuredGoal != null) {
             item {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
+                val animProgress by animateFloatAsState(
+                    targetValue = featuredGoal.progressFraction,
+                    animationSpec = tween(550),
+                    label = "featured_goal_${featuredGoal.id}"
+                )
+                val todayStart = startOfDayMillis(System.currentTimeMillis())
+                val targetStart = startOfDayMillis(featuredGoal.targetDateMillis)
+                val daysLeft = TimeUnit.MILLISECONDS.toDays(targetStart - todayStart)
+                val pct = (featuredGoal.progressFraction * 100).toInt()
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, semantic.cardBorder, MaterialTheme.shapes.large)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(IndigoLight, IndigoHeroStart, IndigoHeroEnd)
+                            )
+                        )
+                        .padding(20.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Total Saved Across Goals", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.20f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = CategoryPresets.iconForKey(featuredGoal.iconKey),
+                                    contentDescription = featuredGoal.title,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = featuredGoal.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (featuredGoal.completed) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = "Completed",
+                                            tint = Color(0xFF6EE7B7),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "${formatCurrency(featuredGoal.savedAmount, currencyCode)} / ${formatCurrency(featuredGoal.targetAmount, currencyCode)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontFamily = JetBrainsMono,
+                                    color = Color.White.copy(alpha = 0.90f)
+                                )
+                                Text(
+                                    text = "Target: ${formatIndianDate(featuredGoal.targetDateMillis)}" +
+                                        if (!featuredGoal.completed && daysLeft >= 0) " • $daysLeft days left" else "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.78f)
+                                )
+                            }
+                            IconButton(
+                                onClick = { editingGoal = featuredGoal; showGoalDialog = true },
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = "Edit goal",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.25f))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(animProgress.coerceIn(0f, 1f))
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(Color.White)
+                                )
+                            }
                             Text(
-                                text = formatCurrency(totalSaved, currencyCode),
-                                style = MaterialTheme.typography.headlineSmall,
+                                text = "$pct%",
+                                style = MaterialTheme.typography.labelLarge,
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.Bold,
-                                color = semantic.income
+                                color = Color.White
                             )
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("Target", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                text = formatCurrency(totalTarget, currencyCode),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontFamily = JetBrainsMono,
-                                fontWeight = FontWeight.SemiBold
-                            )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (!featuredGoal.completed) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White.copy(alpha = 0.20f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { contributingGoal = featuredGoal }
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = "Contribute",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                            }
+                            IconButton(
+                                onClick = { onDeleteGoal(featuredGoal.id) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.14f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete goal",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -192,8 +342,15 @@ fun GoalsScreen(
                     onAction = { editingGoal = null; showGoalDialog = true }
                 )
             }
-        } else {
-            items(goals, key = { it.id }) { goal ->
+        } else if (remainingGoals.isNotEmpty()) {
+            item {
+                Text(
+                    text = "My Goals",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            items(remainingGoals, key = { it.id }) { goal ->
                 val tint = Color(goal.colorHex)
                 val animProgress by animateFloatAsState(
                     targetValue = goal.progressFraction,
@@ -294,6 +451,7 @@ fun GoalsScreen(
                         if (!goal.completed) {
                             OutlinedButton(
                                 onClick = { contributingGoal = goal },
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -302,6 +460,28 @@ fun GoalsScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Full-width vibrant royal indigo-violet "Add New Goal" CTA button
+        if (goals.isNotEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.horizontalGradient(listOf(IndigoHeroStart, IndigoHeroEnd)))
+                        .clickable { editingGoal = null; showGoalDialog = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Add New Goal",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
                 }
             }
         }
@@ -491,7 +671,7 @@ fun RecurringScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Recurring & Subscriptions", fontWeight = FontWeight.Bold) },
+                title = { Text("Recurring & Subscriptions", fontWeight = FontWeight.ExtraBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -502,8 +682,9 @@ fun RecurringScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { editing = null; showDialog = true },
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
+                shape = CircleShape
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Add recurring transaction")
             }

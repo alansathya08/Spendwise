@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.toArgb
@@ -70,8 +72,14 @@ import com.example.model.CategoryItem
 import com.example.model.TransactionType
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.theme.ChartPalette
+import com.example.ui.theme.IndigoHeroEnd
+import com.example.ui.theme.IndigoHeroMid
+import com.example.ui.theme.IndigoHeroStart
+import com.example.ui.theme.IndigoLight
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalSpendWiseColors
+import com.example.ui.theme.Mint400
+import com.example.ui.theme.Mint500
 import com.example.viewmodel.BudgetStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,7 +104,7 @@ fun BudgetsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Budgets & Alerts", fontWeight = FontWeight.Bold) },
+                title = { Text("Budgets", fontWeight = FontWeight.ExtraBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -107,8 +115,9 @@ fun BudgetsScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { editingBudget = null; showAddBudgetDialog = true },
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
+                shape = CircleShape,
                 modifier = Modifier.testTag("add_budget_fab")
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Add category budget")
@@ -120,75 +129,112 @@ fun BudgetsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Vibrant Royal Indigo-Violet Monthly Budget Hero Card matching mockup
             item {
                 val ratio = if (overallLimit > 0.0) (currentMonthSpent / overallLimit).toFloat() else 0f
                 val pct = (ratio * 100f).toInt()
-                val barColor = when {
-                    ratio >= 0.9f -> semantic.expense
-                    ratio >= 0.8f -> semantic.warning
-                    else -> semantic.income
+                val progressBarBrush = when {
+                    ratio >= 0.95f -> Brush.horizontalGradient(listOf(Color(0xFFFF6B81), semantic.expense))
+                    ratio >= 0.80f -> Brush.horizontalGradient(listOf(Mint400, Color(0xFFFBBF24)))
+                    else -> Brush.horizontalGradient(listOf(Mint500, IndigoLight))
                 }
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, semantic.cardBorder, MaterialTheme.shapes.large)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(IndigoHeroStart, IndigoHeroMid, IndigoHeroEnd)
+                            )
+                        )
+                        .padding(20.dp)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Column {
-                                Text("Overall Monthly Budget", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "Alerts trigger at 80%, 90%, and 100%",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = "Monthly Budget",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White.copy(alpha = 0.84f)
+                                )
+                                Text(
+                                    text = formatCurrency(overallLimit, currencyCode),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "${formatCurrency(currentMonthSpent, currencyCode)} spent • Alerts at 80/90/100%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.78f)
                                 )
                             }
-                            TextButton(onClick = { showOverallDialog = true }) {
-                                Text("Edit")
+                            IconButton(
+                                onClick = { showOverallDialog = true },
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = "Edit monthly budget",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "${formatCurrency(currentMonthSpent, currencyCode)} / ${formatCurrency(overallLimit, currencyCode)}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontFamily = JetBrainsMono,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "$pct%",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontFamily = JetBrainsMono,
-                                color = barColor
-                            )
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.22f))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(ratio.coerceIn(0f, 1f))
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(progressBarBrush)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "$pct% used",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                val remaining = (overallLimit - currentMonthSpent)
+                                Text(
+                                    text = if (remaining >= 0) "${formatCurrency(remaining, currencyCode)} left"
+                                    else "Over by ${formatCurrency(-remaining, currencyCode)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = JetBrainsMono,
+                                    color = Color.White.copy(alpha = 0.86f)
+                                )
+                            }
                         }
-                        LinearProgressIndicator(
-                            progress = { ratio.coerceIn(0f, 1f) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(10.dp)
-                                .clip(CircleShape),
-                            color = barColor,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            strokeCap = StrokeCap.Round
-                        )
                     }
                 }
             }
 
             item {
                 Text(
-                    text = "Category Budgets",
+                    text = "Categories",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -208,7 +254,6 @@ fun BudgetsScreen(
                 items(budgetStatuses, key = { it.budget.id }) { status ->
                     val pct = (status.ratio * 100f).toInt()
                     val color = when {
-                        status.ratio >= 1.0f -> semantic.expense
                         status.ratio >= 0.9f -> semantic.expense
                         status.ratio >= 0.8f -> semantic.warning
                         else -> Color(status.colorHex)
@@ -228,13 +273,13 @@ fun BudgetsScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .size(42.dp)
+                                            .clip(RoundedCornerShape(12.dp))
                                             .background(Color(status.colorHex).copy(alpha = 0.14f)),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -242,7 +287,7 @@ fun BudgetsScreen(
                                             imageVector = CategoryPresets.iconForKey(status.iconKey),
                                             contentDescription = null,
                                             tint = Color(status.colorHex),
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(22.dp)
                                         )
                                     }
                                     Column {
@@ -419,7 +464,7 @@ fun CategoriesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Categories", fontWeight = FontWeight.Bold) },
+                title = { Text("Categories", fontWeight = FontWeight.ExtraBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -430,8 +475,9 @@ fun CategoriesScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { editingCat = null; showDialog = true },
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
+                shape = CircleShape
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Add custom category")
             }

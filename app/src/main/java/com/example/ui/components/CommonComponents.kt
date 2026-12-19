@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -64,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -85,6 +88,8 @@ import com.example.data.ExportHelper
 import com.example.model.CategoryItem
 import com.example.model.TransactionRecord
 import com.example.model.TransactionType
+import com.example.ui.theme.IndigoHeroEnd
+import com.example.ui.theme.IndigoHeroStart
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalSpendWiseColors
 import com.example.viewmodel.ReceiptScanUiState
@@ -300,12 +305,24 @@ fun AddEditTransactionSheet(
         }
     }
 
+    val headerLabel = when {
+        existing != null -> "Edit ${type.label}"
+        type == TransactionType.INCOME -> "Add Income"
+        else -> "Add Expense"
+    }
+    val ctaLabel = when {
+        existing != null -> "Update Transaction"
+        type == TransactionType.INCOME -> "Add Income"
+        else -> "Add Expense"
+    }
+
     ModalBottomSheet(
         onDismissRequest = {
             onResetScan()
             onDismiss()
         },
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
@@ -321,9 +338,9 @@ fun AddEditTransactionSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (existing == null) "Add Transaction" else "Edit Transaction",
+                    text = headerLabel,
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.ExtraBold
                 )
                 if (existing != null && onDelete != null) {
                     IconButton(onClick = { showDeleteConfirm = true }) {
@@ -336,73 +353,125 @@ fun AddEditTransactionSheet(
                 }
             }
 
-            // Type selector
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                TransactionType.entries.forEach { option ->
-                    val selected = type == option
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            type = option
-                            val firstMatch = categories.firstOrNull { it.transactionType == option }
-                            if (firstMatch != null) selectedCategory = firstMatch
-                        },
-                        label = { Text(option.label) },
-                        modifier = Modifier.weight(1f)
-                    )
+            // Segmented Expense / Income Pill Toggle
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    TransactionType.entries.forEach { option ->
+                        val selected = type == option
+                        val selectedColor = if (option == TransactionType.INCOME) semantic.income else MaterialTheme.colorScheme.primary
+                        Surface(
+                            shape = RoundedCornerShape(11.dp),
+                            color = if (selected) selectedColor else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .clickable {
+                                    type = option
+                                    val firstMatch = categories.firstOrNull { it.transactionType == option }
+                                    if (firstMatch != null) selectedCategory = firstMatch
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            // Receipt upload + Gemini Receipt Scanner
+            // Soft lavender-tinted Add Receipt (Optional) banner matching mockup
             Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val bitmapToScan = receiptBitmap
+                    if (bitmapToScan == null) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Receipt, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(
-                                text = if (receiptPath != null) "Receipt attached" else "Receipt attachment (optional)",
-                                style = MaterialTheme.typography.labelLarge
+                            Icon(
+                                imageVector = Icons.Rounded.CameraAlt,
+                                contentDescription = "Add receipt",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(
-                                onClick = {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                }
-                            ) {
-                                Text(if (receiptPath == null) "Upload" else "Replace")
-                            }
-                            if (receiptPath != null) {
+                        Text(
+                            text = if (receiptPath != null) "Receipt attached (loading preview...)" else "Add Receipt",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "(Optional) — Tap to attach & AI auto-fill",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Receipt Attached",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        photoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    }
+                                ) { Text("Replace") }
                                 IconButton(onClick = { receiptPath = null }) {
                                     Icon(Icons.Rounded.Close, contentDescription = "Remove receipt", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
-                    }
-
-                    val bitmapToScan = receiptBitmap
-                    if (bitmapToScan != null) {
                         Image(
                             bitmap = bitmapToScan.asImageBitmap(),
                             contentDescription = "Attached receipt preview",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(110.dp)
-                                .clip(MaterialTheme.shapes.small)
+                                .height(116.dp)
+                                .clip(RoundedCornerShape(12.dp))
                         )
                         OutlinedButton(
                             onClick = {
@@ -413,6 +482,7 @@ fun AddEditTransactionSheet(
                                 )
                             },
                             enabled = receiptScanState !is ReceiptScanUiState.Scanning,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             if (receiptScanState is ReceiptScanUiState.Scanning) {
@@ -440,9 +510,10 @@ fun AddEditTransactionSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it.take(100); validationError = null },
-                label = { Text("Transaction Name") },
-                placeholder = { Text("e.g., Swiggy Lunch, Monthly Salary") },
+                label = { Text("Title") },
+                placeholder = { Text("e.g., Coffee, Swiggy Lunch, Salary") },
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("tx_title_input")
@@ -460,6 +531,7 @@ fun AddEditTransactionSheet(
                 placeholder = { Text("0.00") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("tx_amount_input")
@@ -468,7 +540,10 @@ fun AddEditTransactionSheet(
             // Date field (DD/MM/YYYY)
             OutlinedButton(
                 onClick = { showDatePicker = true },
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
             ) {
                 Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -476,7 +551,7 @@ fun AddEditTransactionSheet(
             }
 
             // Category chips
-            Text("Category", style = MaterialTheme.typography.labelLarge)
+            Text("Category", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -502,7 +577,7 @@ fun AddEditTransactionSheet(
             }
 
             // Payment Method chips
-            Text("Payment Method", style = MaterialTheme.typography.labelLarge)
+            Text("Payment Method", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -523,6 +598,7 @@ fun AddEditTransactionSheet(
                 onValueChange = { notes = it.take(500) },
                 label = { Text("Notes (optional)") },
                 maxLines = 3,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -534,48 +610,68 @@ fun AddEditTransactionSheet(
                 )
             }
 
-            Button(
-                onClick = {
-                    val cleanTitle = title.trim()
-                    val parsedAmount = amountText.toDoubleOrNull()
-                    val cat = selectedCategory
-                    when {
-                        cleanTitle.isEmpty() -> validationError = "Please enter a transaction name."
-                        parsedAmount == null || !parsedAmount.isFinite() || parsedAmount <= 0.0 ->
-                            validationError = "Please enter an amount greater than 0."
-                        parsedAmount > 100_000_000.0 ->
-                            validationError = "Amount cannot exceed 100,000,000."
-                        cat == null -> validationError = "Please select a category."
-                        else -> onSave(
-                            existing?.id,
-                            cleanTitle,
-                            parsedAmount,
-                            type,
-                            cat,
-                            dateMillis,
-                            paymentMethod,
-                            notes.trim().takeIf { it.isNotEmpty() },
-                            receiptPath
-                        )
-                    }
-                },
-                enabled = !isSaving,
+            // Full-width royal indigo-violet gradient CTA button
+            val buttonEnabled = !isSaving
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        if (buttonEnabled) Brush.horizontalGradient(listOf(IndigoHeroStart, IndigoHeroEnd))
+                        else Brush.horizontalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        )
+                    )
+                    .clickable(enabled = buttonEnabled) {
+                        val cleanTitle = title.trim()
+                        val parsedAmount = amountText.toDoubleOrNull()
+                        val cat = selectedCategory
+                        when {
+                            cleanTitle.isEmpty() -> validationError = "Please enter a transaction name."
+                            parsedAmount == null || !parsedAmount.isFinite() || parsedAmount <= 0.0 ->
+                                validationError = "Please enter an amount greater than 0."
+                            parsedAmount > 100_000_000.0 ->
+                                validationError = "Amount cannot exceed 100,000,000."
+                            cat == null -> validationError = "Please select a category."
+                            else -> onSave(
+                                existing?.id,
+                                cleanTitle,
+                                parsedAmount,
+                                type,
+                                cat,
+                                dateMillis,
+                                paymentMethod,
+                                notes.trim().takeIf { it.isNotEmpty() },
+                                receiptPath
+                            )
+                        }
+                    }
                     .testTag("save_transaction_button"),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                contentAlignment = Alignment.Center
             ) {
                 if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onSecondary
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Saving...")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text("Saving...", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 } else {
-                    Text(if (existing == null) "Save Transaction" else "Update Transaction")
+                    Text(
+                        text = ctaLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
                 }
             }
         }
@@ -712,13 +808,13 @@ fun EmptyStateCard(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(26.dp)
                 )
             }
@@ -731,7 +827,7 @@ fun EmptyStateCard(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                textAlign = TextAlign.Center
             )
             if (actionLabel != null && onAction != null) {
                 Spacer(Modifier.height(4.dp))

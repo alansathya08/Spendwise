@@ -25,22 +25,29 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Summarize
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -50,7 +57,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -61,6 +67,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -101,7 +109,7 @@ fun NotificationsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Notifications", fontWeight = FontWeight.Bold) },
+                title = { Text("Notifications", fontWeight = FontWeight.ExtraBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -132,6 +140,7 @@ fun NotificationsScreen(
                 ) {
                     OutlinedButton(
                         onClick = onGenerateMonthlySummary,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.Summarize, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -141,6 +150,7 @@ fun NotificationsScreen(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         OutlinedButton(
                             onClick = { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -184,8 +194,8 @@ fun NotificationsScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(10.dp)
                                     .padding(top = 4.dp)
+                                    .size(10.dp)
                                     .clip(CircleShape)
                                     .background(if (item.read) MaterialTheme.colorScheme.outline else accent)
                             )
@@ -220,6 +230,11 @@ fun SettingsScreen(
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectCurrency: (String) -> Unit,
     onUpdatePaymentMethods: (List<String>) -> Unit,
+    onOpenBudgets: () -> Unit,
+    onOpenCategories: () -> Unit,
+    onOpenRecurring: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    onOpenAiCoach: () -> Unit,
     onSignOut: () -> Unit,
     onNotify: (String, Boolean) -> Unit,
     onBack: () -> Unit
@@ -230,11 +245,12 @@ fun SettingsScreen(
     val currency = profile?.currencyCode ?: "INR"
     val methods = profile?.paymentMethods ?: listOf("UPI", "Credit Card", "Debit Card", "Cash", "Net Banking")
     var newMethodText by remember { mutableStateOf("") }
+    val photoUrl = profile?.photoUrl
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Profile & Settings", fontWeight = FontWeight.Bold) },
+                title = { Text("Profile & Settings", fontWeight = FontWeight.ExtraBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -247,62 +263,76 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Profile Card
+            // Centered Circular Avatar Profile Header matching mockup
             item {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, semantic.cardBorder, MaterialTheme.shapes.large)
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        if (!profile?.photoUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = profile.photoUrl,
-                                contentDescription = "Profile photo",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(CircleShape)
+                    if (!photoUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = photoUrl,
+                            contentDescription = "Profile photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(86.dp)
+                                .clip(CircleShape)
+                                .border(3.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), CircleShape)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(86.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .border(3.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = (profile?.displayName?.firstOrNull() ?: 'S').uppercase(),
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary
                             )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = (profile?.displayName?.firstOrNull() ?: 'S').uppercase(),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.secondary
-                                )
-                            }
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = profile?.displayName ?: "SpendWise User",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                    }
+                    Text(
+                        text = profile?.displayName ?: "SpendWise User",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    if (!profile?.email.isNullOrBlank()) {
+                        Text(
+                            text = profile?.email ?: "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = semantic.incomeContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VerifiedUser,
+                                contentDescription = null,
+                                tint = semantic.income,
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = profile?.email ?: "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "DD/MM/YYYY • IST (+05:30) • Google Sign-In",
+                                text = "IST (+05:30) • Google Sign-In",
                                 style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 color = semantic.income
                             )
                         }
@@ -310,103 +340,225 @@ fun SettingsScreen(
                 }
             }
 
-            // Theme Mode
+            // Management Navigation Group (all real routes!)
             item {
-                DashboardSectionCard(title = "Appearance") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = themeMode == mode,
-                                onClick = { onSelectTheme(mode) },
-                                label = { Text(mode.label) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Currency Selector (INR Default)
-            item {
-                DashboardSectionCard(title = "Primary Currency") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CurrencyOption.entries.forEach { opt ->
-                            FilterChip(
-                                selected = currency == opt.code,
-                                onClick = { onSelectCurrency(opt.code) },
-                                label = { Text(opt.label) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Payment Method Management
-            item {
-                DashboardSectionCard(title = "Payment Methods") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        methods.forEach { pm ->
-                            InputChip(
-                                selected = true,
-                                onClick = {},
-                                label = { Text(pm) },
-                                trailingIcon = if (methods.size > 1) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Remove $pm",
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .size(16.dp)
-                                                .clickable { onUpdatePaymentMethods(methods - pm) }
-                                        )
-                                    }
-                                } else null
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = newMethodText,
-                            onValueChange = { newMethodText = it.take(40) },
-                            label = { Text("Add method (e.g. Wallet)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
+                Text(
+                    text = "Manage",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, semantic.cardBorder, MaterialTheme.shapes.large)
+                ) {
+                    Column {
+                        SettingsNavRow(
+                            icon = Icons.Rounded.AutoAwesome,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            title = "AI Financial Coach",
+                            subtitle = "Insights & Q&A from your real transactions",
+                            onClick = onOpenAiCoach
                         )
-                        Button(
-                            onClick = {
-                                val clean = newMethodText.trim()
-                                if (clean.isNotEmpty() && !methods.contains(clean)) {
-                                    onUpdatePaymentMethods(methods + clean)
-                                    newMethodText = ""
+                        HorizontalDivider(color = semantic.cardBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                        SettingsNavRow(
+                            icon = Icons.Rounded.PieChart,
+                            iconTint = semantic.income,
+                            title = "Budgets & Alerts",
+                            subtitle = "Monthly & category limits (80/90/100%)",
+                            onClick = onOpenBudgets
+                        )
+                        HorizontalDivider(color = semantic.cardBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                        SettingsNavRow(
+                            icon = Icons.Rounded.Autorenew,
+                            iconTint = Color(0xFFF59E0B),
+                            title = "Recurring & Subscriptions",
+                            subtitle = "Rent, salary, SIPs & streaming bills",
+                            onClick = onOpenRecurring
+                        )
+                        HorizontalDivider(color = semantic.cardBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                        SettingsNavRow(
+                            icon = Icons.Rounded.Category,
+                            iconTint = Color(0xFF2196F3),
+                            title = "Categories",
+                            subtitle = "Customize income & expense tags",
+                            onClick = onOpenCategories
+                        )
+                        HorizontalDivider(color = semantic.cardBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                        SettingsNavRow(
+                            icon = Icons.Rounded.Notifications,
+                            iconTint = semantic.expense,
+                            title = "Notifications",
+                            subtitle = "Budget warnings & spending milestones",
+                            onClick = onOpenNotifications
+                        )
+                    }
+                }
+            }
+
+            // App Preferences
+            item {
+                Text(
+                    text = "App Preferences",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, semantic.cardBorder, MaterialTheme.shapes.large)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        // Segmented Light / Dark / Auto toggle matching mockup
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Theme Mode", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    ThemeMode.entries.forEach { mode ->
+                                        val selected = themeMode == mode
+                                        Surface(
+                                            shape = RoundedCornerShape(9.dp),
+                                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .clickable { onSelectTheme(mode) }
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = mode.label,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Add payment method")
+                        }
+
+                        // Currency Selector
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Currency", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CurrencyOption.entries.forEach { opt ->
+                                    FilterChip(
+                                        selected = currency == opt.code,
+                                        onClick = { onSelectCurrency(opt.code) },
+                                        label = { Text(opt.label) }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Payment Methods
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Payment Methods", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                methods.forEach { pm ->
+                                    InputChip(
+                                        selected = true,
+                                        onClick = {},
+                                        label = { Text(pm) },
+                                        trailingIcon = if (methods.size > 1) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = "Remove $pm",
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .size(16.dp)
+                                                        .clickable { onUpdatePaymentMethods(methods - pm) }
+                                                )
+                                            }
+                                        } else null
+                                    )
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = newMethodText,
+                                    onValueChange = { newMethodText = it.take(40) },
+                                    label = { Text("Add method (e.g. Wallet)") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = {
+                                        val clean = newMethodText.trim()
+                                        if (clean.isNotEmpty() && !methods.contains(clean)) {
+                                            onUpdatePaymentMethods(methods + clean)
+                                            newMethodText = ""
+                                        }
+                                    },
+                                    modifier = Modifier.height(52.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = "Add payment method")
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Data Backup & Export
+            // Data & Security
             item {
-                DashboardSectionCard(title = "Data Backup & Export") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
+                Text(
+                    text = "Data & Security",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, semantic.cardBorder, MaterialTheme.shapes.large)
+                ) {
+                    Column {
+                        SettingsNavRow(
+                            icon = Icons.Rounded.Download,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            title = "Export CSV",
+                            subtitle = "Download spreadsheet of all transactions",
                             onClick = {
                                 val uri = ExportHelper.exportTransactionsCsv(context, transactions, currency)
                                 if (uri != null) {
@@ -414,14 +566,14 @@ fun SettingsScreen(
                                 } else {
                                     onNotify("CSV export failed", true)
                                 }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("CSV Export")
-                        }
-                        OutlinedButton(
+                            }
+                        )
+                        HorizontalDivider(color = semantic.cardBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                        SettingsNavRow(
+                            icon = Icons.Rounded.Backup,
+                            iconTint = semantic.income,
+                            title = "Export JSON Backup",
+                            subtitle = "Full backup of categories, budgets, goals & bills",
                             onClick = {
                                 val uri = ExportHelper.exportBackupJson(
                                     context, profile, transactions, categories, budgets, goals, recurring
@@ -431,35 +583,94 @@ fun SettingsScreen(
                                 } else {
                                     onNotify("Backup failed", true)
                                 }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("JSON Backup")
-                        }
+                            }
+                        )
                     }
                 }
             }
 
-            // Sign Out
+            // Coral-tinted Log Out button matching mockup
             item {
-                Button(
-                    onClick = onSignOut,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = semantic.expenseContainer,
-                        contentColor = semantic.expense
-                    ),
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = semantic.expenseContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onSignOut)
                         .testTag("sign_out_button")
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Sign Out")
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Logout,
+                            contentDescription = null,
+                            tint = semantic.expense,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Log Out",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = semantic.expense
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsNavRow(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(iconTint.copy(alpha = 0.13f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

@@ -2,61 +2,62 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Commercial Fintech Palette — SpendWise
-val Navy950 = Color(0xFF09111E)
-val Navy900 = Color(0xFF0B253A)
-val Navy850 = Color(0xFF0F2942)
-val Navy800 = Color(0xFF153759)
-val Navy700 = Color(0xFF1E4973)
+// SpendWise Royal Indigo-Violet Fintech Palette
+val IndigoHeroStart = Color(0xFF5D4CE8)
+val IndigoHeroMid = Color(0xFF4737D2)
+val IndigoHeroEnd = Color(0xFF2D219F)
+val IndigoPrimary = Color(0xFF4C3AE0)
+val IndigoLight = Color(0xFF7B6EF6)
+val IndigoSoft = Color(0xFFEEECFD)
+val IndigoSoftDark = Color(0xFF25214C)
 
-val Slate50 = Color(0xFFF7F9FC)
-val Slate100 = Color(0xFFEEF2F7)
-val Slate200 = Color(0xFFE2E8F0)
-val Slate300 = Color(0xFFCBD5E1)
-val Slate400 = Color(0xFF94A3B8)
-val Slate500 = Color(0xFF64748B)
-val Slate600 = Color(0xFF475569)
-val Slate700 = Color(0xFF334155)
-val Slate900 = Color(0xFF0F172A)
+val LavenderBg = Color(0xFFF5F4FD)
+val LavenderSurfaceVariant = Color(0xFFEFEEFA)
+val LavenderBorder = Color(0xFFE6E3F7)
+val LavenderMuted = Color(0xFF747191)
 
-val DarkSurface = Color(0xFF111C2E)
-val DarkSurfaceVariant = Color(0xFF18263D)
-val DarkOutline = Color(0xFF233552)
+val MidnightBg = Color(0xFF0E0D1F)
+val MidnightSurface = Color(0xFF17162E)
+val MidnightSurfaceVariant = Color(0xFF211F3D)
+val MidnightBorder = Color(0xFF2E2B54)
+
+val Ink900 = Color(0xFF161533)
+val Ink700 = Color(0xFF393759)
+val Ink500 = Color(0xFF6B698A)
+val Ink400 = Color(0xFF9895B5)
 
 // Semantic Financial Colors
-val Emerald600 = Color(0xFF059669)
-val Emerald500 = Color(0xFF10B981)
-val Emerald400 = Color(0xFF34D399)
-val Emerald100 = Color(0xFFD1FAE5)
-val Emerald900 = Color(0xFF064E3B)
+val Mint600 = Color(0xFF0EA972)
+val Mint500 = Color(0xFF12C486)
+val Mint400 = Color(0xFF34D399)
+val Mint100 = Color(0xFFD8F7EA)
+val Mint900 = Color(0xFF0A3F2D)
 
-val Coral600 = Color(0xFFE11D48)
+val Coral600 = Color(0xFFE53955)
 val Coral400 = Color(0xFFFB7185)
-val Coral100 = Color(0xFFFFE4E6)
-val Coral900 = Color(0xFF881337)
+val Coral100 = Color(0xFFFFE5E9)
+val Coral900 = Color(0xFF5F1426)
 
-val Amber600 = Color(0xFFD97706)
+val Amber600 = Color(0xFFF59E0B)
 val Amber400 = Color(0xFFFBBF24)
 val Amber100 = Color(0xFFFEF3C7)
-val Amber900 = Color(0xFF78350F)
+val Amber900 = Color(0xFF633908)
 
-val Indigo600 = Color(0xFF4F46E5)
-val Indigo400 = Color(0xFF818CF8)
-val Indigo100 = Color(0xFFE0E7FF)
-val Indigo900 = Color(0xFF312E81)
+val SkyBlue = Color(0xFF2196F3)
+val VioletChart = Color(0xFF7C5DF7)
 
-// Category & Chart Swatches
+// Category & Chart Swatches (Orange, Sky, Mint, Violet first to match reference donut)
 val ChartPalette = listOf(
-    Color(0xFF059669), // Emerald
-    Color(0xFF2563EB), // Royal Blue
-    Color(0xFFE11D48), // Coral Rose
-    Color(0xFFD97706), // Amber
-    Color(0xFF7C3AED), // Violet
-    Color(0xFF0891B2), // Cyan
+    Color(0xFFF59E0B), // Amber Orange
+    Color(0xFF2196F3), // Sky Blue
+    Color(0xFF12C486), // Emerald Mint
+    Color(0xFF7C5DF7), // Royal Violet
+    Color(0xFFE53955), // Coral Rose
+    Color(0xFF06B6D4), // Cyan
     Color(0xFFDB2777), // Pink
     Color(0xFF65A30D), // Lime
     Color(0xFFEA580C), // Orange
-    Color(0xFF4F46E5), // Indigo
+    Color(0xFF4C3AE0), // Indigo
     Color(0xFF0D9488), // Teal
-    Color(0xFF64748B)  // Slate
+    Color(0xFF6B698A)  // Slate Violet
 )
