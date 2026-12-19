@@ -64,6 +64,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.core.CategoryPresets
 import com.example.core.formatCurrency
+import com.example.core.formatEditableAmount
 import com.example.model.BudgetItem
 import com.example.model.CategoryItem
 import com.example.model.TransactionType
@@ -305,7 +306,7 @@ fun BudgetsScreen(
     }
 
     if (showOverallDialog) {
-        var text by remember { mutableStateOf(overallLimit.toBigDecimal().stripTrailingZeros().toPlainString()) }
+        var text by remember { mutableStateOf(formatEditableAmount(overallLimit)) }
         var err by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { showOverallDialog = false },
@@ -325,7 +326,8 @@ fun BudgetsScreen(
             confirmButton = {
                 Button(onClick = {
                     val v = text.toDoubleOrNull()
-                    if (v == null || v <= 0.0) err = "Enter a positive amount"
+                    if (v == null || !v.isFinite() || v <= 0.0) err = "Enter a positive amount"
+                    else if (v > 100_000_000.0) err = "Limit cannot exceed 100,000,000"
                     else {
                         onUpdateOverallLimit(v)
                         showOverallDialog = false
@@ -344,7 +346,7 @@ fun BudgetsScreen(
             )
         }
         var limitText by remember(editingBudget) {
-            mutableStateOf(editingBudget?.monthlyLimit?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: "")
+            mutableStateOf(editingBudget?.monthlyLimit?.let { formatEditableAmount(it) } ?: "")
         }
         var err by remember { mutableStateOf<String?>(null) }
 
@@ -386,7 +388,8 @@ fun BudgetsScreen(
                     val v = limitText.toDoubleOrNull()
                     val cat = selectedCat
                     if (cat == null) err = "Select a category"
-                    else if (v == null || v <= 0.0) err = "Enter a positive budget limit"
+                    else if (v == null || !v.isFinite() || v <= 0.0) err = "Enter a positive budget limit"
+                    else if (v > 100_000_000.0) err = "Limit cannot exceed 100,000,000"
                     else onSaveCategoryBudget(editingBudget?.id, cat, v) { showAddBudgetDialog = false }
                 }) { Text("Save") }
             },

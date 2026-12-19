@@ -266,7 +266,7 @@ fun SettingsScreen(
                     ) {
                         if (!profile?.photoUrl.isNullOrBlank()) {
                             AsyncImage(
-                                model = profile?.photoUrl,
+                                model = profile.photoUrl,
                                 contentDescription = "Profile photo",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier

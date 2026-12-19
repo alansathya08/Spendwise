@@ -75,8 +75,10 @@ import androidx.compose.ui.unit.dp
 import com.example.core.CategoryPresets
 import com.example.core.endOfDayMillis
 import com.example.core.formatCurrency
+import com.example.core.formatEditableAmount
 import com.example.core.formatIndianDate
 import com.example.core.istMillisToUtcDatePickerMillis
+import com.example.core.startOfDayMillis
 import com.example.core.utcDatePickerMillisToIstStartOfDay
 import com.example.model.CategoryItem
 import com.example.model.RecurringFrequency
@@ -198,7 +200,9 @@ fun GoalsScreen(
                     animationSpec = tween(550),
                     label = "goal_${goal.id}"
                 )
-                val daysLeft = TimeUnit.MILLISECONDS.toDays(goal.targetDateMillis - System.currentTimeMillis())
+                val todayStart = startOfDayMillis(System.currentTimeMillis())
+                val targetStart = startOfDayMillis(goal.targetDateMillis)
+                val daysLeft = TimeUnit.MILLISECONDS.toDays(targetStart - todayStart)
 
                 Surface(
                     shape = MaterialTheme.shapes.large,
@@ -306,10 +310,10 @@ fun GoalsScreen(
     if (showGoalDialog) {
         var title by remember(editingGoal) { mutableStateOf(editingGoal?.title ?: "") }
         var targetText by remember(editingGoal) {
-            mutableStateOf(editingGoal?.targetAmount?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: "")
+            mutableStateOf(editingGoal?.targetAmount?.let { formatEditableAmount(it) } ?: "")
         }
         var savedText by remember(editingGoal) {
-            mutableStateOf(editingGoal?.savedAmount?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: "0")
+            mutableStateOf(editingGoal?.savedAmount?.let { formatEditableAmount(it) } ?: "0")
         }
         var targetDate by remember(editingGoal) {
             mutableLongStateOf(editingGoal?.targetDateMillis ?: (System.currentTimeMillis() + TimeUnit.DAYS.toMillis(90)))
@@ -375,8 +379,10 @@ fun GoalsScreen(
                     val saved = savedText.toDoubleOrNull() ?: 0.0
                     when {
                         t.isEmpty() -> err = "Enter a goal name"
-                        target == null || target <= 0.0 -> err = "Target must be > 0"
-                        saved < 0.0 -> err = "Saved cannot be negative"
+                        target == null || !target.isFinite() || target <= 0.0 -> err = "Target must be > 0"
+                        target > 1_000_000_000.0 -> err = "Target cannot exceed 1,000,000,000"
+                        !saved.isFinite() || saved < 0.0 -> err = "Saved cannot be negative"
+                        saved > 1_000_000_000.0 -> err = "Saved cannot exceed 1,000,000,000"
                         else -> onSaveGoal(editingGoal?.id, t, target, saved, targetDate, iconKey, colorHex) {
                             showGoalDialog = false
                         }
@@ -435,7 +441,8 @@ fun GoalsScreen(
             confirmButton = {
                 Button(onClick = {
                     val v = amountText.toDoubleOrNull()
-                    if (v == null || v <= 0.0) err = "Enter a positive amount"
+                    if (v == null || !v.isFinite() || v <= 0.0) err = "Enter a positive amount"
+                    else if (v > 1_000_000_000.0) err = "Amount cannot exceed 1,000,000,000"
                     else onContribute(goal, v) { contributingGoal = null }
                 }) { Text("Add") }
             },
@@ -626,7 +633,7 @@ fun RecurringScreen(
     if (showDialog) {
         var title by remember(editing) { mutableStateOf(editing?.title ?: "") }
         var amountText by remember(editing) {
-            mutableStateOf(editing?.amount?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: "")
+            mutableStateOf(editing?.amount?.let { formatEditableAmount(it) } ?: "")
         }
         var type by remember(editing) {
             mutableStateOf(TransactionType.safeValueOf(editing?.type))
@@ -706,7 +713,8 @@ fun RecurringScreen(
                     val c = selectedCat
                     when {
                         t.isEmpty() -> err = "Title is required"
-                        v == null || v <= 0.0 -> err = "Amount must be > 0"
+                        v == null || !v.isFinite() || v <= 0.0 -> err = "Amount must be > 0"
+                        v > 100_000_000.0 -> err = "Amount cannot exceed 100,000,000"
                         c == null -> err = "Select a category"
                         else -> onSaveRecurring(
                             editing?.id, t, v, type, c, pm, freq.value, nextDue, isSub, true, null

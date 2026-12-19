@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
+import java.util.UUID
 
 data class ChatMessage(
     val id: String,
@@ -225,7 +226,7 @@ class AiAssistantViewModel : ViewModel() {
         if (cleanQuestion.isEmpty() || _isChatLoading.value) return
 
         val contextBlock = buildFinancialContext(dashboard)
-        val userEntry = ChatMessage(id = "u_${System.currentTimeMillis()}", isUser = true, text = cleanQuestion)
+        val userEntry = ChatMessage(id = "u_${UUID.randomUUID()}", isUser = true, text = cleanQuestion)
         _messages.value = _messages.value + userEntry
         _chatError.value = null
         _isChatLoading.value = true
@@ -257,7 +258,7 @@ class AiAssistantViewModel : ViewModel() {
                     history.add(content("user") { text(cleanQuestion) })
                     history.add(content("model") { text(replyText) })
                     _messages.value = _messages.value + ChatMessage(
-                        id = "ai_${System.currentTimeMillis()}",
+                        id = "ai_${UUID.randomUUID()}",
                         isUser = false,
                         text = replyText
                     )
@@ -305,7 +306,9 @@ class AiAssistantViewModel : ViewModel() {
                 val json = JSONObject(jsonString)
                 val recsArray = json.optJSONArray("recommendations")
                 val recs = if (recsArray != null) {
-                    (0 until recsArray.length()).map { recsArray.getString(it) }
+                    (0 until recsArray.length()).mapNotNull { idx ->
+                        recsArray.optString(idx, "").trim().takeIf { it.isNotEmpty() }
+                    }
                 } else emptyList()
 
                 _insightState.value = InsightUiState.Success(
@@ -334,6 +337,7 @@ class AiAssistantViewModel : ViewModel() {
         categoryNames: List<String>,
         paymentMethods: List<String>
     ) {
+        if (_receiptScanState.value is ReceiptScanUiState.Scanning) return
         _receiptScanState.value = ReceiptScanUiState.Scanning
         val prompt = content {
             image(bitmap)
@@ -359,12 +363,14 @@ class AiAssistantViewModel : ViewModel() {
                     return@launch
                 }
                 val json = JSONObject(jsonString)
+                val parsedAmount = json.optDouble("amount", 0.0)
+                    .let { if (it.isFinite() && it > 0.0 && it <= 100_000_000.0) it else 0.0 }
                 _receiptScanState.value = ReceiptScanUiState.Result(
-                    title = json.optString("title", "Receipt Expense"),
-                    amount = json.optDouble("amount", 0.0),
+                    title = json.optString("title", "Receipt Expense").take(100),
+                    amount = parsedAmount,
                     categoryName = json.optString("categoryName", categoryNames.firstOrNull() ?: "Others"),
                     paymentMethod = json.optString("paymentMethod", paymentMethods.firstOrNull() ?: "UPI"),
-                    notes = json.optString("notes", "")
+                    notes = json.optString("notes", "").take(500)
                 )
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Receipt scan timed out", e)
@@ -391,7 +397,7 @@ class AiAssistantViewModel : ViewModel() {
     private fun buildFinancialContext(dashboard: DashboardSummary?): String {
         if (dashboard == null) return "No financial data loaded yet."
         val c = dashboard.currencyCode
-        val allTx = dashboard.recentTransactions
+        val allTx = dashboard.recentTransactionsForAi
         val prevMonthExp = dashboard.previousMonthExpense
 
         val catLines = if (dashboard.categoryBreakdown.isEmpty()) {

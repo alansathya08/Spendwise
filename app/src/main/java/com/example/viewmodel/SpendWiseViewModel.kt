@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.endOfDayMillis
+import com.example.core.endOfMonthMillis
 import com.example.core.formatCurrency
 import com.example.core.friendlyFirestoreMessage
 import com.example.core.indianCalendar
@@ -29,6 +30,7 @@ import com.example.model.UserProfile
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -84,11 +87,13 @@ data class DashboardSummary(
     val budgetUtilizationRatio: Float,
     val remainingOverallBudget: Double,
     val recentTransactions: List<TransactionRecord>,
+    val recentTransactionsForAi: List<TransactionRecord>,
     val filteredTransactions: List<TransactionRecord>,
     val categoryBreakdown: List<CategoryBreakdown>,
     val dailySeries: List<DailyAmountPoint>,
     val monthlySeries: List<DailyAmountPoint>,
     val budgetStatuses: List<BudgetStatus>,
+    val allBudgets: List<BudgetItem>,
     val goals: List<SavingsGoal>,
     val categories: List<CategoryItem>,
     val recurring: List<RecurringTransaction>,
@@ -178,6 +183,12 @@ class SpendWiseViewModel(
     private val _uiEvents = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
     val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
 
+    private val _isSavingTransaction = MutableStateFlow(false)
+    val isSavingTransaction: StateFlow<Boolean> = _isSavingTransaction.asStateFlow()
+
+    private val inFlightKeys = mutableSetOf<String>()
+    private var bootstrappedUid: String? = null
+
     val dashboardState: StateFlow<UiState<DashboardSummary>> = combine(
         profileState,
         transactionsState,
@@ -243,8 +254,9 @@ class SpendWiseViewModel(
         val savingsRate = if (periodIncome > 0.0) ((periodSavings / periodIncome) * 100.0).toFloat() else 0f
 
         val monthStart = startOfMonthMillis(now)
+        val monthEnd = endOfMonthMillis(now)
         val prevMonthStart = startOfPreviousMonthMillis(now)
-        val currentMonthTx = transactions.filter { it.dateMillis >= monthStart }
+        val currentMonthTx = transactions.filter { it.dateMillis in monthStart..monthEnd }
         val prevMonthTx = transactions.filter { it.dateMillis in prevMonthStart until monthStart }
         val currentMonthExpense = currentMonthTx.filter { it.transactionType == TransactionType.EXPENSE }.sumOf { it.amount }
         val currentMonthIncome = currentMonthTx.filter { it.transactionType == TransactionType.INCOME }.sumOf { it.amount }
@@ -300,11 +312,13 @@ class SpendWiseViewModel(
                 budgetUtilizationRatio = utilization,
                 remainingOverallBudget = remainingOverall,
                 recentTransactions = transactions.take(6),
+                recentTransactionsForAi = transactions.take(15),
                 filteredTransactions = filteredTx,
                 categoryBreakdown = categoryBreakdown,
                 dailySeries = weeklySeries,
                 monthlySeries = monthlySeries,
                 budgetStatuses = budgetStatuses,
+                allBudgets = budgets,
                 goals = goals,
                 categories = categories,
                 recurring = recurring,
@@ -313,11 +327,13 @@ class SpendWiseViewModel(
                 dueRecurringCount = dueRecurringCount
             )
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = UiState.Loading
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
 
     val analyticsState: StateFlow<UiState<AnalyticsSummary>> = combine(
         transactionsState,
@@ -348,9 +364,10 @@ class SpendWiseViewModel(
         val breakdown = computeCategoryBreakdown(periodTx, catMap)
 
         val currMonthStart = startOfMonthMillis(now)
+        val currMonthEnd = endOfMonthMillis(now)
         val prevMonthStart = startOfPreviousMonthMillis(now)
         val currMonthExpense = transactions
-            .filter { it.transactionType == TransactionType.EXPENSE && it.dateMillis >= currMonthStart }
+            .filter { it.transactionType == TransactionType.EXPENSE && it.dateMillis in currMonthStart..currMonthEnd }
             .sumOf { it.amount }
         val prevMonthExpense = transactions
             .filter { it.transactionType == TransactionType.EXPENSE && it.dateMillis in prevMonthStart until currMonthStart }
@@ -386,20 +403,29 @@ class SpendWiseViewModel(
                 periodTransactions = periodTx
             )
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = UiState.Loading
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
 
     fun bootstrapUser(user: FirebaseUser) {
+        if (bootstrappedUid == user.uid || !inFlightKeys.add("bootstrap_${user.uid}")) return
         viewModelScope.launch {
-            val res = repository.ensureUserProfileAndSeedDefaults(user)
-            if (res.isFailure) {
-                val msg = res.exceptionOrNull()?.let {
-                    friendlyFirestoreMessage(it, "Unable to initialize profile")
-                } ?: "Unable to initialize profile"
-                _uiEvents.tryEmit(UiEvent.ShowMessage(msg, isError = true))
+            try {
+                val res = repository.ensureUserProfileAndSeedDefaults(user)
+                if (res.isSuccess) {
+                    bootstrappedUid = user.uid
+                } else {
+                    val msg = res.exceptionOrNull()?.let {
+                        friendlyFirestoreMessage(it, "Unable to initialize profile")
+                    } ?: "Unable to initialize profile"
+                    _uiEvents.tryEmit(UiEvent.ShowMessage(msg, isError = true))
+                }
+            } finally {
+                inFlightKeys.remove("bootstrap_${user.uid}")
             }
         }
     }
@@ -427,49 +453,64 @@ class SpendWiseViewModel(
         receiptLocalPath: String?,
         onDone: () -> Unit
     ) {
+        if (_isSavingTransaction.value) return
+        _isSavingTransaction.value = true
+        val isNew = existingId.isNullOrBlank()
         viewModelScope.launch {
-            val result = if (existingId.isNullOrBlank()) {
-                repository.addTransaction(
-                    title = title,
-                    amount = amount,
-                    type = type.value,
-                    categoryId = category.id,
-                    categoryName = category.name,
-                    dateMillis = dateMillis,
-                    paymentMethod = paymentMethod,
-                    notes = notes,
-                    receiptLocalPath = receiptLocalPath
-                ).map { Unit }
-            } else {
-                repository.updateTransaction(
-                    transactionId = existingId,
-                    title = title,
-                    amount = amount,
-                    type = type.value,
-                    categoryId = category.id,
-                    categoryName = category.name,
-                    dateMillis = dateMillis,
-                    paymentMethod = paymentMethod,
-                    notes = notes,
-                    receiptLocalPath = receiptLocalPath
-                )
-            }
-
-            if (result.isSuccess) {
-                _uiEvents.tryEmit(
-                    UiEvent.ShowMessage(
-                        if (existingId.isNullOrBlank()) "Transaction added" else "Transaction updated"
+            try {
+                var savedTxId = existingId.orEmpty()
+                val result = if (isNew) {
+                    repository.addTransaction(
+                        title = title,
+                        amount = amount,
+                        type = type.value,
+                        categoryId = category.id,
+                        categoryName = category.name,
+                        dateMillis = dateMillis,
+                        paymentMethod = paymentMethod,
+                        notes = notes,
+                        receiptLocalPath = receiptLocalPath
+                    ).onSuccess { newId -> savedTxId = newId }.map { Unit }
+                } else {
+                    repository.updateTransaction(
+                        transactionId = existingId,
+                        title = title,
+                        amount = amount,
+                        type = type.value,
+                        categoryId = category.id,
+                        categoryName = category.name,
+                        dateMillis = dateMillis,
+                        paymentMethod = paymentMethod,
+                        notes = notes,
+                        receiptLocalPath = receiptLocalPath
                     )
-                )
-                if (type == TransactionType.EXPENSE) {
-                    evaluateExpenseAlerts(title, amount, category, dateMillis)
                 }
-                onDone()
-            } else {
-                val msg = result.exceptionOrNull()?.let {
-                    friendlyFirestoreMessage(it, "Failed to save transaction")
-                } ?: "Failed to save transaction"
-                _uiEvents.tryEmit(UiEvent.ShowMessage(msg, isError = true))
+
+                if (result.isSuccess) {
+                    _uiEvents.tryEmit(
+                        UiEvent.ShowMessage(
+                            if (isNew) "Transaction added" else "Transaction updated"
+                        )
+                    )
+                    if (type == TransactionType.EXPENSE) {
+                        evaluateExpenseAlerts(
+                            savedTxId = savedTxId,
+                            isNewEntry = isNew,
+                            title = title,
+                            newExpenseAmount = amount,
+                            category = category,
+                            dateMillis = dateMillis
+                        )
+                    }
+                    onDone()
+                } else {
+                    val msg = result.exceptionOrNull()?.let {
+                        friendlyFirestoreMessage(it, "Failed to save transaction")
+                    } ?: "Failed to save transaction"
+                    _uiEvents.tryEmit(UiEvent.ShowMessage(msg, isError = true))
+                }
+            } finally {
+                _isSavingTransaction.value = false
             }
         }
     }
@@ -487,6 +528,8 @@ class SpendWiseViewModel(
     }
 
     private suspend fun evaluateExpenseAlerts(
+        savedTxId: String,
+        isNewEntry: Boolean,
         title: String,
         newExpenseAmount: Double,
         category: CategoryItem,
@@ -494,15 +537,34 @@ class SpendWiseViewModel(
     ) {
         val dash = (dashboardState.value as? UiState.Success)?.data ?: return
         val currency = dash.currencyCode
+        val now = System.currentTimeMillis()
         val txMonthKey = monthKeyFromMillis(dateMillis)
-        val currentMonthKey = monthKeyFromMillis(System.currentTimeMillis())
+        val currentMonthKey = monthKeyFromMillis(now)
         if (txMonthKey != currentMonthKey) return
 
-        val transactions = (transactionsState.value as? UiState.Success)?.data ?: emptyList()
-        val monthStart = startOfMonthMillis(System.currentTimeMillis())
-        val monthExpenses = transactions.filter {
-            it.transactionType == TransactionType.EXPENSE && it.dateMillis >= monthStart
+        val rawTransactions = (transactionsState.value as? UiState.Success)?.data ?: emptyList()
+        // Merge the just-saved transaction in case the Firestore snapshot listener has not emitted yet.
+        val syntheticTx = TransactionRecord(
+            id = savedTxId,
+            userId = currentUserId,
+            title = title,
+            amount = newExpenseAmount,
+            type = TransactionType.EXPENSE.value,
+            categoryId = category.id,
+            categoryName = category.name,
+            dateMillis = dateMillis
+        )
+        val transactions = buildList {
+            if (savedTxId.isNotBlank()) add(syntheticTx)
+            rawTransactions.forEach { if (it.id != savedTxId) add(it) }
         }
+
+        val monthStart = startOfMonthMillis(now)
+        val monthEnd = endOfMonthMillis(now)
+        val monthExpenses = transactions.filter {
+            it.transactionType == TransactionType.EXPENSE && it.dateMillis in monthStart..monthEnd
+        }
+        val existingEventKeys = dash.notifications.mapNotNull { it.eventKey }.toSet()
 
         // 1. Category budget threshold check (80%, 90%, 100%)
         val matchingBudget = dash.budgetStatuses
@@ -527,16 +589,19 @@ class SpendWiseViewModel(
             }
 
             if (alertThreshold != null) {
+                val eventKey = "budget_${currentMonthKey}_${category.id}_$alertThreshold"
                 val alertTitle = "${category.name} Budget at $alertThreshold%"
                 val alertMsg = "You've spent ${formatCurrency(catSpent, currency)} of your ${formatCurrency(matchingBudget.monthlyLimit, currency)} ${category.name} budget."
                 repository.updateBudgetAlertFlags(matchingBudget.id, sent80, sent90, sent100)
-                repository.createNotification(
-                    title = alertTitle,
-                    message = alertMsg,
-                    kind = NotificationKind.BUDGET_WARNING.value,
-                    eventKey = "budget_${currentMonthKey}_${category.id}_$alertThreshold"
-                )
-                _uiEvents.tryEmit(UiEvent.LocalAlert(alertTitle, alertMsg, alertThreshold + category.id.hashCode()))
+                if (eventKey !in existingEventKeys) {
+                    repository.createNotification(
+                        title = alertTitle,
+                        message = alertMsg,
+                        kind = NotificationKind.BUDGET_WARNING.value,
+                        eventKey = eventKey
+                    )
+                    _uiEvents.tryEmit(UiEvent.LocalAlert(alertTitle, alertMsg, alertThreshold + category.id.hashCode()))
+                }
             }
         }
 
@@ -551,30 +616,38 @@ class SpendWiseViewModel(
                 else -> null
             }
             if (hitLevel != null) {
-                val alertTitle = "Monthly Budget Reached $hitLevel%"
-                val alertMsg = "Total monthly spending is ${formatCurrency(totalSpent, currency)} out of ${formatCurrency(dash.overallMonthlyBudget, currency)}."
-                repository.createNotification(
-                    title = alertTitle,
-                    message = alertMsg,
-                    kind = NotificationKind.BUDGET_WARNING.value,
-                    eventKey = "overall_${currentMonthKey}_$hitLevel"
-                )
+                val eventKey = "overall_${currentMonthKey}_$hitLevel"
+                if (eventKey !in existingEventKeys) {
+                    val alertTitle = "Monthly Budget Reached $hitLevel%"
+                    val alertMsg = "Total monthly spending is ${formatCurrency(totalSpent, currency)} out of ${formatCurrency(dash.overallMonthlyBudget, currency)}."
+                    repository.createNotification(
+                        title = alertTitle,
+                        message = alertMsg,
+                        kind = NotificationKind.BUDGET_WARNING.value,
+                        eventKey = eventKey
+                    )
+                    _uiEvents.tryEmit(UiEvent.LocalAlert(alertTitle, alertMsg, ("overall_$hitLevel").hashCode()))
+                }
             }
         }
 
-        // 3. Unusual spending spike detection
-        val historicalExpenses = transactions.filter { it.transactionType == TransactionType.EXPENSE }
-        if (historicalExpenses.size >= 4) {
-            val avg = historicalExpenses.map { it.amount }.average()
-            if (avg > 0.0 && newExpenseAmount >= avg * 2.5 && newExpenseAmount >= 1000.0) {
-                val alertTitle = "Unusual Spending Detected"
-                val alertMsg = "\"$title\" (${formatCurrency(newExpenseAmount, currency)}) is over 2.5x your usual transaction average (${formatCurrency(avg, currency)})."
-                repository.createNotification(
-                    title = alertTitle,
-                    message = alertMsg,
-                    kind = NotificationKind.UNUSUAL_SPENDING.value
-                )
-                _uiEvents.tryEmit(UiEvent.LocalAlert(alertTitle, alertMsg, title.hashCode()))
+        // 3. Unusual spending spike detection (new entries only, excluding the new transaction from baseline)
+        if (isNewEntry) {
+            val historicalExpenses = rawTransactions.filter {
+                it.transactionType == TransactionType.EXPENSE && it.id != savedTxId
+            }
+            if (historicalExpenses.size >= 4) {
+                val avg = historicalExpenses.map { it.amount }.average()
+                if (avg > 0.0 && newExpenseAmount >= avg * 2.5 && newExpenseAmount >= 1000.0) {
+                    val alertTitle = "Unusual Spending Detected"
+                    val alertMsg = "\"$title\" (${formatCurrency(newExpenseAmount, currency)}) is over 2.5x your usual transaction average (${formatCurrency(avg, currency)})."
+                    repository.createNotification(
+                        title = alertTitle,
+                        message = alertMsg,
+                        kind = NotificationKind.UNUSUAL_SPENDING.value
+                    )
+                    _uiEvents.tryEmit(UiEvent.LocalAlert(alertTitle, alertMsg, title.hashCode()))
+                }
             }
         }
     }
@@ -587,18 +660,24 @@ class SpendWiseViewModel(
         colorHex: Long,
         onDone: () -> Unit
     ) {
+        val opKey = "save_cat_${categoryId ?: "new"}"
+        if (!inFlightKeys.add(opKey)) return
         viewModelScope.launch {
-            val res = repository.saveCategory(categoryId, name, type.value, iconKey, colorHex)
-            if (res.isSuccess) {
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Category saved"))
-                onDone()
-            } else {
-                _uiEvents.tryEmit(
-                    UiEvent.ShowMessage(
-                        res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to save category") } ?: "Failed",
-                        isError = true
+            try {
+                val res = repository.saveCategory(categoryId, name, type.value, iconKey, colorHex)
+                if (res.isSuccess) {
+                    _uiEvents.tryEmit(UiEvent.ShowMessage("Category saved"))
+                    onDone()
+                } else {
+                    _uiEvents.tryEmit(
+                        UiEvent.ShowMessage(
+                            res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to save category") } ?: "Failed",
+                            isError = true
+                        )
                     )
-                )
+                }
+            } finally {
+                inFlightKeys.remove(opKey)
             }
         }
     }
@@ -609,7 +688,12 @@ class SpendWiseViewModel(
             if (res.isSuccess) {
                 _uiEvents.tryEmit(UiEvent.ShowMessage("Category removed"))
             } else {
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Unable to delete category", isError = true))
+                _uiEvents.tryEmit(
+                    UiEvent.ShowMessage(
+                        res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Unable to delete category") } ?: "Unable to delete category",
+                        isError = true
+                    )
+                )
             }
         }
     }
@@ -620,14 +704,28 @@ class SpendWiseViewModel(
         monthlyLimit: Double,
         onDone: () -> Unit
     ) {
+        val opKey = "save_budget_${existingBudgetId ?: category.id}"
+        if (!inFlightKeys.add(opKey)) return
         viewModelScope.launch {
-            val monthKey = monthKeyFromMillis(System.currentTimeMillis())
-            val res = repository.upsertBudget(existingBudgetId, category.id, category.name, monthlyLimit, monthKey)
-            if (res.isSuccess) {
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Budget updated for ${category.name}"))
-                onDone()
-            } else {
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Failed to save budget", isError = true))
+            try {
+                val monthKey = monthKeyFromMillis(System.currentTimeMillis())
+                val resolvedId = existingBudgetId
+                    ?: (dashboardState.value as? UiState.Success)?.data?.allBudgets
+                        ?.firstOrNull { it.categoryId == category.id && it.monthKey == monthKey }?.id
+                val res = repository.upsertBudget(resolvedId, category.id, category.name, monthlyLimit, monthKey)
+                if (res.isSuccess) {
+                    _uiEvents.tryEmit(UiEvent.ShowMessage("Budget updated for ${category.name}"))
+                    onDone()
+                } else {
+                    _uiEvents.tryEmit(
+                        UiEvent.ShowMessage(
+                            res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to save budget") } ?: "Failed to save budget",
+                            isError = true
+                        )
+                    )
+                }
+            } finally {
+                inFlightKeys.remove(opKey)
             }
         }
     }
@@ -635,7 +733,16 @@ class SpendWiseViewModel(
     fun deleteBudget(budgetId: String) {
         viewModelScope.launch {
             val res = repository.deleteBudget(budgetId)
-            if (res.isSuccess) _uiEvents.tryEmit(UiEvent.ShowMessage("Budget deleted"))
+            if (res.isSuccess) {
+                _uiEvents.tryEmit(UiEvent.ShowMessage("Budget deleted"))
+            } else {
+                _uiEvents.tryEmit(
+                    UiEvent.ShowMessage(
+                        res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to delete budget") } ?: "Failed to delete budget",
+                        isError = true
+                    )
+                )
+            }
         }
     }
 
@@ -645,7 +752,12 @@ class SpendWiseViewModel(
             if (res.isSuccess) {
                 _uiEvents.tryEmit(UiEvent.ShowMessage("Monthly budget limit updated"))
             } else {
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Failed to update monthly budget", isError = true))
+                _uiEvents.tryEmit(
+                    UiEvent.ShowMessage(
+                        res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to update monthly budget") } ?: "Failed to update monthly budget",
+                        isError = true
+                    )
+                )
             }
         }
     }
@@ -653,14 +765,32 @@ class SpendWiseViewModel(
     fun updateCurrency(currencyCode: String) {
         viewModelScope.launch {
             val res = repository.updateUserSettings(currencyCode = currencyCode)
-            if (res.isSuccess) _uiEvents.tryEmit(UiEvent.ShowMessage("Currency updated to $currencyCode"))
+            if (res.isSuccess) {
+                _uiEvents.tryEmit(UiEvent.ShowMessage("Currency updated to $currencyCode"))
+            } else {
+                _uiEvents.tryEmit(
+                    UiEvent.ShowMessage(
+                        res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to update currency") } ?: "Failed to update currency",
+                        isError = true
+                    )
+                )
+            }
         }
     }
 
     fun updatePaymentMethods(methods: List<String>) {
         viewModelScope.launch {
             val res = repository.updateUserSettings(paymentMethods = methods)
-            if (res.isSuccess) _uiEvents.tryEmit(UiEvent.ShowMessage("Payment methods updated"))
+            if (res.isSuccess) {
+                _uiEvents.tryEmit(UiEvent.ShowMessage("Payment methods updated"))
+            } else {
+                _uiEvents.tryEmit(
+                    UiEvent.ShowMessage(
+                        res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to update payment methods") } ?: "Failed to update payment methods",
+                        isError = true
+                    )
+                )
+            }
         }
     }
 
@@ -674,40 +804,63 @@ class SpendWiseViewModel(
         colorHex: Long,
         onDone: () -> Unit
     ) {
+        val opKey = "save_goal_${goalId ?: "new"}"
+        if (!inFlightKeys.add(opKey)) return
         viewModelScope.launch {
-            val res = repository.saveSavingsGoal(goalId, title, targetAmount, savedAmount, targetDateMillis, iconKey, colorHex)
-            if (res.isSuccess) {
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Savings goal saved"))
-                onDone()
-            } else {
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Failed to save goal", isError = true))
+            try {
+                val res = repository.saveSavingsGoal(goalId, title, targetAmount, savedAmount, targetDateMillis, iconKey, colorHex)
+                if (res.isSuccess) {
+                    _uiEvents.tryEmit(UiEvent.ShowMessage("Savings goal saved"))
+                    onDone()
+                } else {
+                    _uiEvents.tryEmit(
+                        UiEvent.ShowMessage(
+                            res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to save goal") } ?: "Failed to save goal",
+                            isError = true
+                        )
+                    )
+                }
+            } finally {
+                inFlightKeys.remove(opKey)
             }
         }
     }
 
     fun contributeToGoal(goal: SavingsGoal, amount: Double, currencyCode: String, onDone: () -> Unit) {
+        val opKey = "contribute_${goal.id}"
+        if (!inFlightKeys.add(opKey)) return
         viewModelScope.launch {
-            val res = repository.contributeToGoal(goal, amount)
-            if (res.isSuccess) {
-                val updated = res.getOrNull()!!
-                val oldPct = if (goal.targetAmount > 0) (goal.savedAmount / goal.targetAmount * 100).toInt() else 0
-                val newPct = if (updated.targetAmount > 0) (updated.savedAmount / updated.targetAmount * 100).toInt() else 0
-                val milestone = listOf(100, 75, 50).firstOrNull { newPct >= it && oldPct < it }
-                if (milestone != null) {
-                    val title = if (milestone == 100) "Goal Completed: ${goal.title}!" else "${goal.title} Reached $milestone%"
-                    val msg = "You've saved ${formatCurrency(updated.savedAmount, currencyCode)} toward your ${formatCurrency(updated.targetAmount, currencyCode)} goal."
-                    repository.createNotification(
-                        title = title,
-                        message = msg,
-                        kind = NotificationKind.GOAL_MILESTONE.value,
-                        eventKey = "goal_${goal.id}_$milestone"
+            try {
+                val res = repository.contributeToGoal(goal, amount)
+                if (res.isSuccess) {
+                    val updated = res.getOrNull()!!
+                    val oldSaved = (updated.savedAmount - amount).coerceAtLeast(0.0)
+                    val oldPct = if (updated.targetAmount > 0) (oldSaved / updated.targetAmount * 100).toInt() else 0
+                    val newPct = if (updated.targetAmount > 0) (updated.savedAmount / updated.targetAmount * 100).toInt() else 0
+                    val milestone = listOf(100, 75, 50).firstOrNull { newPct >= it && oldPct < it }
+                    if (milestone != null) {
+                        val title = if (milestone == 100) "Goal Completed: ${goal.title}!" else "${goal.title} Reached $milestone%"
+                        val msg = "You've saved ${formatCurrency(updated.savedAmount, currencyCode)} toward your ${formatCurrency(updated.targetAmount, currencyCode)} goal."
+                        repository.createNotification(
+                            title = title,
+                            message = msg,
+                            kind = NotificationKind.GOAL_MILESTONE.value,
+                            eventKey = "goal_${goal.id}_$milestone"
+                        )
+                        _uiEvents.tryEmit(UiEvent.LocalAlert(title, msg, goal.id.hashCode() + milestone))
+                    }
+                    _uiEvents.tryEmit(UiEvent.ShowMessage("Contribution recorded!"))
+                    onDone()
+                } else {
+                    _uiEvents.tryEmit(
+                        UiEvent.ShowMessage(
+                            res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to record contribution") } ?: "Failed to record contribution",
+                            isError = true
+                        )
                     )
-                    _uiEvents.tryEmit(UiEvent.LocalAlert(title, msg, goal.id.hashCode() + milestone))
                 }
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Contribution recorded!"))
-                onDone()
-            } else {
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Failed to record contribution", isError = true))
+            } finally {
+                inFlightKeys.remove(opKey)
             }
         }
     }
@@ -715,7 +868,16 @@ class SpendWiseViewModel(
     fun deleteGoal(goalId: String) {
         viewModelScope.launch {
             val res = repository.deleteSavingsGoal(goalId)
-            if (res.isSuccess) _uiEvents.tryEmit(UiEvent.ShowMessage("Savings goal removed"))
+            if (res.isSuccess) {
+                _uiEvents.tryEmit(UiEvent.ShowMessage("Savings goal removed"))
+            } else {
+                _uiEvents.tryEmit(
+                    UiEvent.ShowMessage(
+                        res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to delete savings goal") } ?: "Failed to delete savings goal",
+                        isError = true
+                    )
+                )
+            }
         }
     }
 
@@ -733,27 +895,49 @@ class SpendWiseViewModel(
         notes: String?,
         onDone: () -> Unit
     ) {
+        val opKey = "save_rec_${recurringId ?: "new"}"
+        if (!inFlightKeys.add(opKey)) return
         viewModelScope.launch {
-            val res = repository.saveRecurringTransaction(
-                recurringId, title, amount, type.value, category.id, category.name,
-                paymentMethod, frequency, nextDueMillis, subscription, active, notes
-            )
-            if (res.isSuccess) {
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Recurring schedule saved"))
-                onDone()
-            } else {
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Failed to save recurring entry", isError = true))
+            try {
+                val res = repository.saveRecurringTransaction(
+                    recurringId, title, amount, type.value, category.id, category.name,
+                    paymentMethod, frequency, nextDueMillis, subscription, active, notes
+                )
+                if (res.isSuccess) {
+                    _uiEvents.tryEmit(UiEvent.ShowMessage("Recurring schedule saved"))
+                    onDone()
+                } else {
+                    _uiEvents.tryEmit(
+                        UiEvent.ShowMessage(
+                            res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to save recurring entry") } ?: "Failed to save recurring entry",
+                            isError = true
+                        )
+                    )
+                }
+            } finally {
+                inFlightKeys.remove(opKey)
             }
         }
     }
 
     fun logRecurringNow(item: RecurringTransaction) {
+        val opKey = "log_rec_${item.id}"
+        if (!inFlightKeys.add(opKey)) return
         viewModelScope.launch {
-            val res = repository.logRecurringOccurrence(item)
-            if (res.isSuccess) {
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Logged ${item.title} and scheduled next cycle"))
-            } else {
-                _uiEvents.tryEmit(UiEvent.ShowMessage("Failed to log recurring entry", isError = true))
+            try {
+                val res = repository.logRecurringOccurrence(item)
+                if (res.isSuccess) {
+                    _uiEvents.tryEmit(UiEvent.ShowMessage("Logged ${item.title} and scheduled next cycle"))
+                } else {
+                    _uiEvents.tryEmit(
+                        UiEvent.ShowMessage(
+                            res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to log recurring entry") } ?: "Failed to log recurring entry",
+                            isError = true
+                        )
+                    )
+                }
+            } finally {
+                inFlightKeys.remove(opKey)
             }
         }
     }
@@ -761,20 +945,44 @@ class SpendWiseViewModel(
     fun deleteRecurring(recurringId: String) {
         viewModelScope.launch {
             val res = repository.deleteRecurringTransaction(recurringId)
-            if (res.isSuccess) _uiEvents.tryEmit(UiEvent.ShowMessage("Recurring item removed"))
+            if (res.isSuccess) {
+                _uiEvents.tryEmit(UiEvent.ShowMessage("Recurring item removed"))
+            } else {
+                _uiEvents.tryEmit(
+                    UiEvent.ShowMessage(
+                        res.exceptionOrNull()?.let { friendlyFirestoreMessage(it, "Failed to delete recurring item") } ?: "Failed to delete recurring item",
+                        isError = true
+                    )
+                )
+            }
         }
     }
 
     fun markNotificationRead(id: String) {
-        viewModelScope.launch { repository.markNotificationRead(id) }
+        viewModelScope.launch {
+            val res = repository.markNotificationRead(id)
+            if (res.isFailure) {
+                _uiEvents.tryEmit(UiEvent.ShowMessage("Could not update notification", isError = true))
+            }
+        }
     }
 
     fun markAllNotificationsRead(ids: List<String>) {
-        viewModelScope.launch { repository.markAllNotificationsRead(ids) }
+        viewModelScope.launch {
+            val res = repository.markAllNotificationsRead(ids)
+            if (res.isFailure) {
+                _uiEvents.tryEmit(UiEvent.ShowMessage("Could not mark notifications read", isError = true))
+            }
+        }
     }
 
     fun deleteNotification(id: String) {
-        viewModelScope.launch { repository.deleteNotification(id) }
+        viewModelScope.launch {
+            val res = repository.deleteNotification(id)
+            if (res.isFailure) {
+                _uiEvents.tryEmit(UiEvent.ShowMessage("Could not delete notification", isError = true))
+            }
+        }
     }
 
     fun generateMonthlySummaryNotification() {

@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -28,13 +29,51 @@ import java.util.UUID
 object ExportHelper {
     private const val TAG = "ExportHelper"
 
+    private fun canonicalReceiptsDir(context: Context): File =
+        File(context.filesDir, "receipts").apply { mkdirs() }.canonicalFile
+
+    private fun resolveOwnedReceiptFile(context: Context, path: String?): File? {
+        if (path.isNullOrBlank()) return null
+        return try {
+            val baseDir = canonicalReceiptsDir(context)
+            val candidate = File(path).canonicalFile
+            val basePrefix = baseDir.path + File.separator
+            if (candidate.path.startsWith(basePrefix) && candidate.isFile) candidate else null
+        } catch (e: Exception) {
+            Log.w(TAG, "Invalid receipt path rejected", e)
+            null
+        }
+    }
+
+    private fun computeInSampleSize(width: Int, height: Int, maxDim: Int): Int {
+        var inSampleSize = 1
+        while ((width / inSampleSize) > maxDim * 2 || (height / inSampleSize) > maxDim * 2) {
+            inSampleSize *= 2
+        }
+        return inSampleSize.coerceAtLeast(1)
+    }
+
     fun saveReceiptToInternalStorage(context: Context, sourceUri: Uri): String? {
         return try {
-            val receiptsDir = File(context.filesDir, "receipts").apply { mkdirs() }
-            val inputStream = context.contentResolver.openInputStream(sourceUri) ?: return null
-            val original = inputStream.use { BitmapFactory.decodeStream(it) } ?: return null
-
+            val receiptsDir = canonicalReceiptsDir(context)
             val maxDim = 1280
+
+            // Pass 1: decode bounds only to prevent OOM on large camera photos
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(sourceUri)?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            } ?: return null
+
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+            // Pass 2: decode downsampled bitmap
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
+            }
+            val original = context.contentResolver.openInputStream(sourceUri)?.use {
+                BitmapFactory.decodeStream(it, null, decodeOpts)
+            } ?: return null
+
             val ratio = minOf(maxDim.toFloat() / original.width, maxDim.toFloat() / original.height, 1f)
             val scaled = if (ratio < 1f) {
                 Bitmap.createScaledBitmap(
@@ -60,11 +99,26 @@ object ExportHelper {
         }
     }
 
-    fun loadReceiptBitmap(path: String?): Bitmap? {
-        if (path.isNullOrBlank()) return null
-        val file = File(path)
-        if (!file.exists()) return null
-        return BitmapFactory.decodeFile(file.absolutePath)
+    fun loadReceiptBitmap(context: Context, path: String?): Bitmap? {
+        val file = resolveOwnedReceiptFile(context, path) ?: return null
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, 1280)
+            }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load receipt bitmap", e)
+            null
+        }
+    }
+
+    fun deleteReceiptIfOwned(context: Context, path: String?) {
+        resolveOwnedReceiptFile(context, path)?.let { file ->
+            runCatching { file.delete() }
+        }
     }
 
     fun exportTransactionsCsv(
@@ -164,7 +218,8 @@ object ExportHelper {
             canvas.drawText("Transactions (${transactions.size})", 40f, y, headerPaint)
             y += 18f
 
-            transactions.take(60).forEach { tx ->
+            val maxPdfRows = 300
+            transactions.take(maxPdfRows).forEach { tx ->
                 if (y > 790f) {
                     pdf.finishPage(page)
                     page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, pdf.pages.size + 1).create())
@@ -175,6 +230,20 @@ object ExportHelper {
                 val line = "${formatIndianDate(tx.dateMillis)}  ${tx.title.take(28)}  [${tx.categoryName}]  $sign${formatCurrency(tx.amount, currencyCode)}"
                 canvas.drawText(line, 40f, y, bodyPaint)
                 y += 15f
+            }
+            if (transactions.size > maxPdfRows) {
+                if (y > 790f) {
+                    pdf.finishPage(page)
+                    page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, pdf.pages.size + 1).create())
+                    canvas = page.canvas
+                    y = 48f
+                }
+                canvas.drawText(
+                    "... and ${transactions.size - maxPdfRows} more transactions. Export CSV for the full list.",
+                    40f,
+                    y,
+                    mutedPaint
+                )
             }
 
             pdf.finishPage(page)
@@ -275,11 +344,20 @@ object ExportHelper {
         val chooser = Intent.createChooser(intent, subject).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(chooser)
+        try {
+            context.startActivity(chooser)
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "No app available to share export", e)
+        }
     }
 
-    private fun csvEscape(value: String): String {
-        val escaped = value.replace("\"", "\"\"")
+    internal fun csvEscape(value: String): String {
+        val sanitized = if (value.isNotEmpty() && value[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
+            "'$value"
+        } else {
+            value
+        }
+        val escaped = sanitized.replace("\"", "\"\"")
         return "\"$escaped\""
     }
 }

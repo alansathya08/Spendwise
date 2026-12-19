@@ -30,6 +30,36 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    function isValidPaymentMethodAt(items, idx) {
+      return idx >= items.size() || (items[idx] is string && items[idx].size() >= 1 && items[idx].size() <= 40);
+    }
+
+    function isValidPaymentMethodList(items) {
+      return items is list &&
+             items.size() >= 1 &&
+             items.size() <= 20 &&
+             isValidPaymentMethodAt(items, 0) &&
+             isValidPaymentMethodAt(items, 1) &&
+             isValidPaymentMethodAt(items, 2) &&
+             isValidPaymentMethodAt(items, 3) &&
+             isValidPaymentMethodAt(items, 4) &&
+             isValidPaymentMethodAt(items, 5) &&
+             isValidPaymentMethodAt(items, 6) &&
+             isValidPaymentMethodAt(items, 7) &&
+             isValidPaymentMethodAt(items, 8) &&
+             isValidPaymentMethodAt(items, 9) &&
+             isValidPaymentMethodAt(items, 10) &&
+             isValidPaymentMethodAt(items, 11) &&
+             isValidPaymentMethodAt(items, 12) &&
+             isValidPaymentMethodAt(items, 13) &&
+             isValidPaymentMethodAt(items, 14) &&
+             isValidPaymentMethodAt(items, 15) &&
+             isValidPaymentMethodAt(items, 16) &&
+             isValidPaymentMethodAt(items, 17) &&
+             isValidPaymentMethodAt(items, 18) &&
+             isValidPaymentMethodAt(items, 19);
+    }
+
     function isValidUserProfile(data, userId) {
       return data.userId is string && data.userId == userId &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
@@ -37,8 +67,7 @@ service cloud.firestore {
              (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
              data.currencyCode in ['INR', 'USD', 'EUR', 'GBP', 'JPY'] &&
              data.monthlyBudgetLimit is number && data.monthlyBudgetLimit >= 0 && data.monthlyBudgetLimit <= 100000000 &&
-             data.paymentMethods is list && data.paymentMethods.size() >= 1 && data.paymentMethods.size() <= 20 &&
-             data.paymentMethods[0] is string && data.paymentMethods[0].size() <= 40 &&
+             isValidPaymentMethodList(data.paymentMethods) &&
              data.seededDefaults is bool &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
@@ -76,7 +105,7 @@ service cloud.firestore {
              data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64 &&
              data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 60 &&
              data.monthlyLimit is number && data.monthlyLimit > 0 && data.monthlyLimit <= 100000000 &&
-             data.monthKey is string && data.monthKey.size() >= 3 && data.monthKey.size() <= 10 &&
+             data.monthKey is string && (data.monthKey == 'ALL' || data.monthKey.matches('^\\d{4}-(0[1-9]|1[0-2])$')) &&
              data.alertThreshold80Sent is bool &&
              data.alertThreshold90Sent is bool &&
              data.alertThreshold100Sent is bool &&
@@ -140,6 +169,7 @@ service cloud.firestore {
                        isValidUserProfile(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
+                       (!existing().seededDefaults || incoming().seededDefaults == true) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'currencyCode', 'monthlyBudgetLimit', 'paymentMethods', 'seededDefaults', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(userId);
@@ -179,7 +209,8 @@ service cloud.firestore {
                          isValidCategory(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'iconKey', 'colorHex', 'custom', 'updatedAt']);
+                         incoming().custom == existing().custom &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'iconKey', 'colorHex', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(categoryId);
       }
@@ -259,7 +290,7 @@ service cloud.firestore {
                          isValidNotification(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['read', 'title', 'message', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(notificationId);
       }

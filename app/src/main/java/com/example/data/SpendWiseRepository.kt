@@ -232,7 +232,7 @@ class SpendWiseRepository(
                 updates["currencyCode"] = currencyCode
             }
             if (monthlyBudgetLimit != null) {
-                require(monthlyBudgetLimit >= 0.0 && monthlyBudgetLimit <= 100_000_000.0) { "Invalid monthly budget" }
+                require(monthlyBudgetLimit.isFinite() && monthlyBudgetLimit >= 0.0 && monthlyBudgetLimit <= 100_000_000.0) { "Invalid monthly budget" }
                 updates["monthlyBudgetLimit"] = monthlyBudgetLimit
             }
             if (paymentMethods != null) {
@@ -272,7 +272,7 @@ class SpendWiseRepository(
             val uid = requireUserId()
             val cleanTitle = title.trim().take(100)
             require(cleanTitle.isNotEmpty()) { "Transaction name is required" }
-            require(amount > 0.0 && amount <= 100_000_000.0) { "Amount must be greater than 0" }
+            require(amount.isFinite() && amount > 0.0 && amount <= 100_000_000.0) { "Amount must be greater than 0" }
             require(type == "EXPENSE" || type == "INCOME") { "Invalid type" }
             require(categoryId.isNotBlank() && categoryName.isNotBlank()) { "Category is required" }
             require(dateMillis >= 0L) { "Invalid date" }
@@ -324,7 +324,7 @@ class SpendWiseRepository(
             require(transactionId.isNotBlank()) { "Transaction ID missing" }
             val cleanTitle = title.trim().take(100)
             require(cleanTitle.isNotEmpty()) { "Transaction name is required" }
-            require(amount > 0.0 && amount <= 100_000_000.0) { "Amount must be greater than 0" }
+            require(amount.isFinite() && amount > 0.0 && amount <= 100_000_000.0) { "Amount must be greater than 0" }
             require(type == "EXPENSE" || type == "INCOME") { "Invalid type" }
 
             val docRef = userDoc(uid).collection("transactions").document(transactionId)
@@ -432,6 +432,7 @@ class SpendWiseRepository(
         var path = "users/unknown/categories/$categoryId"
         return try {
             val uid = requireUserId()
+            require(categoryId.isNotBlank()) { "Category ID missing" }
             val docRef = userDoc(uid).collection("categories").document(categoryId)
             path = docRef.path
             docRef.delete().await()
@@ -454,24 +455,40 @@ class SpendWiseRepository(
         var path = "users/unknown/budgets"
         return try {
             val uid = requireUserId()
-            require(monthlyLimit > 0.0 && monthlyLimit <= 100_000_000.0) { "Budget limit must be > 0" }
+            require(categoryId.isNotBlank() && categoryName.isNotBlank()) { "Category is required" }
+            require(monthlyLimit.isFinite() && monthlyLimit > 0.0 && monthlyLimit <= 100_000_000.0) { "Budget limit must be > 0" }
             val col = userDoc(uid).collection("budgets")
             if (existingBudgetId.isNullOrBlank()) {
-                val docRef = col.document()
+                val safeMonth = monthKey.take(10)
+                val safeCatId = categoryId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(50)
+                val docRef = col.document("${safeMonth}_${safeCatId}")
                 path = docRef.path
-                val payload = mapOf(
-                    "userId" to uid,
-                    "categoryId" to categoryId.take(64),
-                    "categoryName" to categoryName.take(60),
-                    "monthlyLimit" to monthlyLimit,
-                    "monthKey" to monthKey.take(10),
-                    "alertThreshold80Sent" to false,
-                    "alertThreshold90Sent" to false,
-                    "alertThreshold100Sent" to false,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                docRef.set(payload).await()
+                val existing = docRef.get().await()
+                if (existing.exists()) {
+                    docRef.update(
+                        mapOf(
+                            "monthlyLimit" to monthlyLimit,
+                            "alertThreshold80Sent" to false,
+                            "alertThreshold90Sent" to false,
+                            "alertThreshold100Sent" to false,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } else {
+                    val payload = mapOf(
+                        "userId" to uid,
+                        "categoryId" to categoryId.take(64),
+                        "categoryName" to categoryName.take(60),
+                        "monthlyLimit" to monthlyLimit,
+                        "monthKey" to safeMonth,
+                        "alertThreshold80Sent" to false,
+                        "alertThreshold90Sent" to false,
+                        "alertThreshold100Sent" to false,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    docRef.set(payload).await()
+                }
             } else {
                 val docRef = col.document(existingBudgetId)
                 path = docRef.path
@@ -503,6 +520,7 @@ class SpendWiseRepository(
         var path = "users/unknown/budgets/$budgetId"
         return try {
             val uid = requireUserId()
+            require(budgetId.isNotBlank()) { "Budget ID missing" }
             val docRef = userDoc(uid).collection("budgets").document(budgetId)
             path = docRef.path
             docRef.update(
@@ -526,6 +544,7 @@ class SpendWiseRepository(
         var path = "users/unknown/budgets/$budgetId"
         return try {
             val uid = requireUserId()
+            require(budgetId.isNotBlank()) { "Budget ID missing" }
             val docRef = userDoc(uid).collection("budgets").document(budgetId)
             path = docRef.path
             docRef.delete().await()
@@ -601,19 +620,32 @@ class SpendWiseRepository(
         var path = "users/unknown/savingsGoals/${goal.id}"
         return try {
             val uid = requireUserId()
-            require(amount > 0.0) { "Contribution must be > 0" }
-            val newSaved = (goal.savedAmount + amount).coerceAtMost(1_000_000_000.0)
-            val completed = newSaved >= goal.targetAmount
+            require(goal.id.isNotBlank()) { "Goal ID missing" }
+            require(amount.isFinite() && amount > 0.0 && amount <= 1_000_000_000.0) { "Contribution must be > 0" }
             val docRef = userDoc(uid).collection("savingsGoals").document(goal.id)
             path = docRef.path
-            docRef.update(
-                mapOf(
-                    "savedAmount" to newSaved,
-                    "completed" to completed,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val updatedGoal = db.runTransaction { transaction ->
+                val snapshot = transaction.get(docRef)
+                check(snapshot.exists()) { "Savings goal no longer exists" }
+                val currentSaved = snapshot.getDouble("savedAmount") ?: goal.savedAmount
+                val targetAmount = snapshot.getDouble("targetAmount") ?: goal.targetAmount
+                val newSaved = (currentSaved + amount).coerceAtMost(1_000_000_000.0)
+                val completed = newSaved >= targetAmount
+                transaction.update(
+                    docRef,
+                    mapOf(
+                        "savedAmount" to newSaved,
+                        "completed" to completed,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
-            Result.success(goal.copy(savedAmount = newSaved, completed = completed))
+                goal.copy(
+                    savedAmount = newSaved,
+                    targetAmount = targetAmount,
+                    completed = completed
+                )
+            }.await()
+            Result.success(updatedGoal)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -626,6 +658,7 @@ class SpendWiseRepository(
         var path = "users/unknown/savingsGoals/$goalId"
         return try {
             val uid = requireUserId()
+            require(goalId.isNotBlank()) { "Goal ID missing" }
             val docRef = userDoc(uid).collection("savingsGoals").document(goalId)
             path = docRef.path
             docRef.delete().await()
@@ -716,35 +749,46 @@ class SpendWiseRepository(
         var path = "users/unknown/recurringTransactions/${item.id}"
         return try {
             val uid = requireUserId()
-            val txResult = addTransaction(
-                title = item.title,
-                amount = item.amount,
-                type = item.type,
-                categoryId = item.categoryId,
-                categoryName = item.categoryName,
-                dateMillis = System.currentTimeMillis(),
-                paymentMethod = item.paymentMethod,
-                notes = item.notes ?: if (item.subscription) "Subscription payment" else "Recurring entry",
-                receiptLocalPath = null,
-                recurringSourceId = item.id
-            )
-            if (txResult.isFailure) {
-                return Result.failure(txResult.exceptionOrNull() ?: IllegalStateException("Failed to log occurrence"))
-            }
+            require(item.id.isNotBlank()) { "Recurring ID missing" }
+            require(item.amount.isFinite() && item.amount > 0.0 && item.amount <= 100_000_000.0) { "Invalid recurring amount" }
+            val safeRecId = item.id.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(50)
+            val txDocId = "rec_${safeRecId}_${item.nextDueMillis}"
+            val txRef = userDoc(uid).collection("transactions").document(txDocId)
+            val recRef = userDoc(uid).collection("recurringTransactions").document(item.id)
+            path = recRef.path
+
             val nextMillis = advanceRecurringMillis(item.nextDueMillis, item.frequency)
-            val docRef = userDoc(uid).collection("recurringTransactions").document(item.id)
-            path = docRef.path
-            docRef.update(
+            val txPayload = mapOf(
+                "userId" to uid,
+                "title" to item.title.trim().take(100),
+                "amount" to item.amount,
+                "type" to item.type,
+                "categoryId" to item.categoryId.take(64),
+                "categoryName" to item.categoryName.take(60),
+                "dateMillis" to System.currentTimeMillis(),
+                "paymentMethod" to item.paymentMethod.trim().take(40),
+                "notes" to (item.notes ?: if (item.subscription) "Subscription payment" else "Recurring entry")
+                    .trim().take(500).takeIf { it.isNotEmpty() },
+                "recurringSourceId" to item.id.take(64),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
+
+            val batch = db.batch()
+            batch.set(txRef, txPayload)
+            batch.update(
+                recRef,
                 mapOf(
                     "nextDueMillis" to nextMillis,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
+            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }
@@ -753,6 +797,7 @@ class SpendWiseRepository(
         var path = "users/unknown/recurringTransactions/$recurringId"
         return try {
             val uid = requireUserId()
+            require(recurringId.isNotBlank()) { "Recurring ID missing" }
             val docRef = userDoc(uid).collection("recurringTransactions").document(recurringId)
             path = docRef.path
             docRef.delete().await()
@@ -812,6 +857,7 @@ class SpendWiseRepository(
         var path = "users/unknown/notifications/$notificationId"
         return try {
             val uid = requireUserId()
+            require(notificationId.isNotBlank()) { "Notification ID missing" }
             val docRef = userDoc(uid).collection("notifications").document(notificationId)
             path = docRef.path
             docRef.update(
@@ -834,10 +880,11 @@ class SpendWiseRepository(
         return try {
             val uid = requireUserId()
             path = "users/$uid/notifications"
-            if (ids.isEmpty()) return Result.success(Unit)
+            val validIds = ids.filter { it.isNotBlank() }.distinct()
+            if (validIds.isEmpty()) return Result.success(Unit)
             val batch = db.batch()
             val col = userDoc(uid).collection("notifications")
-            ids.forEach { id ->
+            validIds.forEach { id ->
                 batch.update(
                     col.document(id),
                     mapOf(
@@ -860,6 +907,7 @@ class SpendWiseRepository(
         var path = "users/unknown/notifications/$notificationId"
         return try {
             val uid = requireUserId()
+            require(notificationId.isNotBlank()) { "Notification ID missing" }
             val docRef = userDoc(uid).collection("notifications").document(notificationId)
             path = docRef.path
             docRef.delete().await()

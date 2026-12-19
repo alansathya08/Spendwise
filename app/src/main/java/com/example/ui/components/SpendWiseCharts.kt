@@ -335,9 +335,10 @@ fun CategoryDonutChart(
                             if (dist >= cx * 0.35f) {
                                 var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f
                                 if (angle < 0f) angle += 360f
+                                val sumShown = topItems.sumOf { it.amount }.coerceAtLeast(1.0)
                                 var acc = 0f
                                 topItems.forEachIndexed { idx, item ->
-                                    val sweep = (item.amount / total).toFloat() * 360f
+                                    val sweep = (item.amount / sumShown).toFloat() * 360f
                                     if (angle in acc..(acc + sweep)) {
                                         selectedIdx = idx
                                     }

@@ -78,7 +78,7 @@ fun formatCurrency(amount: Double, currencyCode: String = "INR", showDecimals: B
         CurrencyOption.EUR -> Locale.GERMANY
         CurrencyOption.GBP -> Locale.UK
         CurrencyOption.JPY -> Locale.JAPAN
-        CurrencyOption.INR -> Locale("en", "IN")
+        CurrencyOption.INR -> Locale.forLanguageTag("en-IN")
     }
     val formatter = NumberFormat.getNumberInstance(locale).apply {
         val decimals = if (option == CurrencyOption.JPY || !showDecimals) 0 else 2
@@ -86,6 +86,15 @@ fun formatCurrency(amount: Double, currencyCode: String = "INR", showDecimals: B
         maximumFractionDigits = decimals
     }
     return "$sign${option.symbol}${formatter.format(absAmount)}"
+}
+
+fun formatEditableAmount(value: Double): String {
+    if (!value.isFinite() || value == 0.0) return "0"
+    return runCatching {
+        value.toBigDecimal().stripTrailingZeros().toPlainString()
+    }.getOrElse {
+        String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+    }
 }
 
 fun formatCompactCurrency(amount: Double, currencyCode: String = "INR"): String {
@@ -200,6 +209,13 @@ fun startOfMonthMillis(millis: Long = System.currentTimeMillis()): Long {
         set(Calendar.MILLISECOND, 0)
     }
     return cal.timeInMillis
+}
+
+fun endOfMonthMillis(millis: Long = System.currentTimeMillis()): Long {
+    val cal = indianCalendar(startOfMonthMillis(millis)).apply {
+        add(Calendar.MONTH, 1)
+    }
+    return cal.timeInMillis - 1L
 }
 
 fun startOfPreviousMonthMillis(millis: Long = System.currentTimeMillis()): Long {

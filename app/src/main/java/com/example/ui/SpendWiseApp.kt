@@ -11,16 +11,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -60,6 +60,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.auth.signOut
+import com.example.data.ExportHelper
 import com.example.data.LocalNotificationHelper
 import com.example.data.SpendWiseRepository
 import com.example.model.ThemeMode
@@ -93,7 +94,7 @@ private enum class TopLevelTab(
     val unselectedIcon: ImageVector
 ) {
     HOME("dashboard", "Home", Icons.Rounded.Home, Icons.Outlined.Home),
-    LEDGER("transactions", "Ledger", Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong),
+    LEDGER("transactions", "Ledger", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong),
     REPORTS("analytics", "Reports", Icons.Rounded.BarChart, Icons.Outlined.BarChart),
     GOALS("goals", "Goals", Icons.Rounded.Savings, Icons.Outlined.Savings),
     ASSISTANT("assistant", "AI Coach", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome)
@@ -146,6 +147,7 @@ fun SpendWiseAuthenticatedShell(
     val selectedDateFilter by spendWiseViewModel.selectedDateFilter.collectAsStateWithLifecycle()
     val customDateRange by spendWiseViewModel.customDateRange.collectAsStateWithLifecycle()
     val analyticsPeriod by spendWiseViewModel.analyticsPeriod.collectAsStateWithLifecycle()
+    val isSavingTransaction by spendWiseViewModel.isSavingTransaction.collectAsStateWithLifecycle()
 
     val aiMessages by aiViewModel.messages.collectAsStateWithLifecycle()
     val aiStreamingText by aiViewModel.streamingText.collectAsStateWithLifecycle()
@@ -450,7 +452,7 @@ fun SpendWiseAuthenticatedShell(
                                 themeMode = themeMode,
                                 transactions = allTransactions,
                                 categories = d?.categories ?: emptyList(),
-                                budgets = d?.budgetStatuses?.map { it.budget } ?: emptyList(),
+                                budgets = d?.allBudgets ?: emptyList(),
                                 goals = d?.goals ?: emptyList(),
                                 recurring = d?.recurring ?: emptyList(),
                                 onSelectTheme = onSelectTheme,
@@ -494,8 +496,15 @@ fun SpendWiseAuthenticatedShell(
                     onDone = { showTransactionSheet = false }
                 )
             },
-            onDelete = { id -> spendWiseViewModel.deleteTransaction(id) },
-            onDismiss = { showTransactionSheet = false }
+            onDelete = { id ->
+                val receiptToDelete = allTransactions.firstOrNull { it.id == id }?.receiptLocalPath
+                spendWiseViewModel.deleteTransaction(id)
+                if (!receiptToDelete.isNullOrBlank()) {
+                    ExportHelper.deleteReceiptIfOwned(context, receiptToDelete)
+                }
+            },
+            onDismiss = { showTransactionSheet = false },
+            isSaving = isSavingTransaction
         )
     }
 

@@ -57,7 +57,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.core.CategoryPresets
 import com.example.core.formatCurrency
+import com.example.core.formatEditableAmount
 import com.example.core.formatIndianDate
 import com.example.core.istMillisToUtcDatePickerMillis
 import com.example.core.utcDatePickerMillisToIstStartOfDay
@@ -85,6 +88,9 @@ import com.example.model.TransactionType
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalSpendWiseColors
 import com.example.viewmodel.ReceiptScanUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun TransactionRowCard(
@@ -212,9 +218,11 @@ fun AddEditTransactionSheet(
         receiptLocalPath: String?
     ) -> Unit,
     onDelete: ((String) -> Unit)?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isSaving: Boolean = false
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val semantic = LocalSpendWiseColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -223,7 +231,7 @@ fun AddEditTransactionSheet(
     }
     var title by remember(existing) { mutableStateOf(existing?.title ?: "") }
     var amountText by remember(existing) {
-        mutableStateOf(if (existing != null) existing.amount.toBigDecimal().stripTrailingZeros().toPlainString() else "")
+        mutableStateOf(if (existing != null) formatEditableAmount(existing.amount) else "")
     }
     val filteredCategories = remember(categories, type) {
         categories.filter { it.transactionType == type }.ifEmpty { categories }
@@ -244,28 +252,42 @@ fun AddEditTransactionSheet(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    val receiptBitmap = remember(receiptPath) { ExportHelper.loadReceiptBitmap(receiptPath) }
+    val receiptBitmap by produceState<Bitmap?>(initialValue = null, context, receiptPath) {
+        value = withContext(Dispatchers.IO) {
+            ExportHelper.loadReceiptBitmap(context, receiptPath)
+        }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            val savedPath = ExportHelper.saveReceiptToInternalStorage(context, uri)
-            if (savedPath != null) {
-                receiptPath = savedPath
-            } else {
-                validationError = "Could not load selected receipt image."
+            scope.launch {
+                val savedPath = withContext(Dispatchers.IO) {
+                    ExportHelper.saveReceiptToInternalStorage(context, uri)
+                }
+                if (savedPath != null) {
+                    val previous = receiptPath
+                    receiptPath = savedPath
+                    if (previous != null && previous != existing?.receiptLocalPath) {
+                        withContext(Dispatchers.IO) { ExportHelper.deleteReceiptIfOwned(context, previous) }
+                    }
+                } else {
+                    validationError = "Could not load selected receipt image."
+                }
             }
         }
     }
 
     LaunchedEffect(receiptScanState) {
         if (receiptScanState is ReceiptScanUiState.Result) {
-            if (receiptScanState.title.isNotBlank()) title = receiptScanState.title
-            if (receiptScanState.amount > 0.0) {
-                amountText = receiptScanState.amount.toBigDecimal().stripTrailingZeros().toPlainString()
+            type = TransactionType.EXPENSE
+            if (receiptScanState.title.isNotBlank()) title = receiptScanState.title.take(100)
+            if (receiptScanState.amount > 0.0 && receiptScanState.amount.isFinite()) {
+                amountText = formatEditableAmount(receiptScanState.amount)
             }
-            val matchedCat = filteredCategories.firstOrNull {
+            val expenseCats = categories.filter { it.transactionType == TransactionType.EXPENSE }.ifEmpty { categories }
+            val matchedCat = expenseCats.firstOrNull {
                 it.name.equals(receiptScanState.categoryName, ignoreCase = true)
             }
             if (matchedCat != null) selectedCategory = matchedCat
@@ -273,7 +295,7 @@ fun AddEditTransactionSheet(
                 it.equals(receiptScanState.paymentMethod, ignoreCase = true)
             }
             if (matchedPm != null) paymentMethod = matchedPm
-            if (receiptScanState.notes.isNotBlank()) notes = receiptScanState.notes
+            if (receiptScanState.notes.isNotBlank()) notes = receiptScanState.notes.take(500)
             onResetScan()
         }
     }
@@ -371,9 +393,10 @@ fun AddEditTransactionSheet(
                         }
                     }
 
-                    if (receiptBitmap != null) {
+                    val bitmapToScan = receiptBitmap
+                    if (bitmapToScan != null) {
                         Image(
-                            bitmap = receiptBitmap.asImageBitmap(),
+                            bitmap = bitmapToScan.asImageBitmap(),
                             contentDescription = "Attached receipt preview",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -384,7 +407,7 @@ fun AddEditTransactionSheet(
                         OutlinedButton(
                             onClick = {
                                 onScanReceipt(
-                                    receiptBitmap,
+                                    bitmapToScan,
                                     categories.filter { it.transactionType == TransactionType.EXPENSE }.map { it.name },
                                     paymentMethods
                                 )
@@ -416,7 +439,7 @@ fun AddEditTransactionSheet(
 
             OutlinedTextField(
                 value = title,
-                onValueChange = { title = it; validationError = null },
+                onValueChange = { title = it.take(100); validationError = null },
                 label = { Text("Transaction Name") },
                 placeholder = { Text("e.g., Swiggy Lunch, Monthly Salary") },
                 singleLine = true,
@@ -518,7 +541,10 @@ fun AddEditTransactionSheet(
                     val cat = selectedCategory
                     when {
                         cleanTitle.isEmpty() -> validationError = "Please enter a transaction name."
-                        parsedAmount == null || parsedAmount <= 0.0 -> validationError = "Please enter an amount greater than 0."
+                        parsedAmount == null || !parsedAmount.isFinite() || parsedAmount <= 0.0 ->
+                            validationError = "Please enter an amount greater than 0."
+                        parsedAmount > 100_000_000.0 ->
+                            validationError = "Amount cannot exceed 100,000,000."
                         cat == null -> validationError = "Please select a category."
                         else -> onSave(
                             existing?.id,
@@ -533,13 +559,24 @@ fun AddEditTransactionSheet(
                         )
                     }
                 },
+                enabled = !isSaving,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
                     .testTag("save_transaction_button"),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
             ) {
-                Text(if (existing == null) "Save Transaction" else "Update Transaction")
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSecondary
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Saving...")
+                } else {
+                    Text(if (existing == null) "Save Transaction" else "Update Transaction")
+                }
             }
         }
     }
@@ -597,7 +634,12 @@ fun ReceiptPreviewDialog(
     title: String,
     onDismiss: () -> Unit
 ) {
-    val bitmap = remember(receiptPath) { ExportHelper.loadReceiptBitmap(receiptPath) }
+    val context = LocalContext.current
+    val bitmap by produceState<Bitmap?>(initialValue = null, context, receiptPath) {
+        value = withContext(Dispatchers.IO) {
+            ExportHelper.loadReceiptBitmap(context, receiptPath)
+        }
+    }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = MaterialTheme.shapes.large,
@@ -621,9 +663,10 @@ fun ReceiptPreviewDialog(
                         Icon(Icons.Rounded.Close, contentDescription = "Close preview")
                     }
                 }
-                if (bitmap != null) {
+                val loadedBitmap = bitmap
+                if (loadedBitmap != null) {
                     Image(
-                        bitmap = bitmap.asImageBitmap(),
+                        bitmap = loadedBitmap.asImageBitmap(),
                         contentDescription = "Receipt image for $title",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
