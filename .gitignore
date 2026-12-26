@@ -18,3 +18,10 @@ local.properties
 debug.keystore
 .android-preview/
 *-debug.log
+
+# Firebase configuration
+google-services.json
+**/google-services.json
+
+# Android Studio project settings
+.idea/
